@@ -81,7 +81,7 @@ export async function render(el) {
       if (fl.pago) { fl.estado = fl.pago; delete fl.pago; }
       const r = await api('viajes_lista', fl);
       const viajes = r.viajes.filter(v => fl.estado || ['aprobado', 'facturado', 'pagado'].includes(v.estado));
-      const filas = [['Fecha', 'Guía', 'Camión', 'Chofer', 'Cliente', 'Material', 'Ruta', 'Km', 'Toneladas', 'Tarifa', 'Costo estimado', 'Ganancia estimada', 'Estado', 'Factura']];
+      const filas = [['Fecha', 'Boleta', 'Camión', 'Chofer', 'Cliente', 'Material', 'Ruta', 'Km', 'Toneladas', 'Tarifa', 'Costo estimado', 'Ganancia estimada', 'Estado', 'Factura']];
       viajes.forEach(v => filas.push([fechaCorta(v.fecha), v.guia || '', v.camion, v.chofer || '', v.cliente || '', v.material || '', v.origen ? `${v.origen} → ${v.cliente}` : '',
         Number(v.km), v.toneladas != null ? Number(v.toneladas) : '', Number(v.tarifa), Number(v.costo_estimado), Number(v.tarifa) - Number(v.costo_estimado), ESTADOS[v.estado], v.factura || '']));
       const res = [['Camión', 'Viajes', 'Km', 'Ingresos', 'Costos', 'Ganancia', '₡ por km', 'km/L', 'Llantas+aceite por km']];

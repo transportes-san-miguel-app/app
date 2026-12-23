@@ -128,7 +128,7 @@ export async function diesel(el) {
     <p class="suave chico">${num(tot.l, 1)} litros · ${colones(tot.m)} · promedio ${tot.l ? colones(tot.m / tot.l) : '—'} por litro</p>
     ${!r.diesel.length ? '<div class="tarjeta"><div class="vacio">Sin cargas en estas fechas.</div></div>' : r.diesel.map((x, i) => `
       <div class="item click" data-i="${i}"><div><div class="t">${esc(x.camion)} · ${num(x.litros, 1)} L · ${colones(x.monto)}</div>
-      <div class="s">${fechaCorta(x.fecha)} · ${esc(x.chofer || '')}${x.odometro ? ' · ' + num(x.odometro) + ' km' : ''}</div></div>${badge(x.estado)}</div>`).join('')}`;
+      <div class="s">${fechaCorta(x.fecha)} · ${esc(x.chofer || '')}${x.odometro ? ' · ' + num(x.odometro) + ' km' : ''}${x.estacion ? ' · ' + esc(x.estacion) : ''}</div></div>${badge(x.estado)}</div>`).join('')}`;
   const cambio = () => { f.desde = el.querySelector('#desde').value; f.hasta = el.querySelector('#hasta').value; f.camion_id = el.querySelector('#cam').value || null; db.set('filtro_diesel', f); diesel(el); };
   ['#desde', '#hasta', '#cam'].forEach(s => el.querySelector(s).onchange = cambio);
   const choferes = d.usuarios.filter(u => u.rol === 'chofer');
@@ -139,7 +139,9 @@ export async function diesel(el) {
       { k: 'fecha', label: 'Fecha', tipo: 'date', req: true, medio: true },
       { k: 'litros', label: 'Litros', tipo: 'number', req: true, medio: true },
       { k: 'monto', label: 'Monto ₡', tipo: 'number', req: true, medio: true },
+      { k: 'precio_litro', label: 'Precio por litro ₡', tipo: 'number', medio: true },
       { k: 'odometro', label: 'Odómetro (km)', tipo: 'number', medio: true },
+      { k: 'estacion', label: 'Estación de servicio', medio: true },
     ], { fecha: hoy() }, { alGuardar: async x => { await api('diesel_nuevo', x); toast('Carga registrada'); } })) diesel(el);
   };
   el.querySelectorAll('[data-i]').forEach(it => it.onclick = async () => {
@@ -149,19 +151,20 @@ export async function diesel(el) {
       { k: 'fecha', label: 'Fecha', tipo: 'date', req: true, medio: true },
       { k: 'litros', label: 'Litros', tipo: 'number', req: true, medio: true },
       { k: 'monto', label: 'Monto ₡', tipo: 'number', req: true, medio: true },
+      { k: 'precio_litro', label: 'Precio por litro ₡', tipo: 'number', medio: true },
       { k: 'odometro', label: 'Odómetro (km)', tipo: 'number', medio: true },
+      { k: 'estacion', label: 'Estación de servicio', medio: true },
       { k: 'estado', label: 'Estado', tipo: 'select', vacio: false, opciones: [['aprobado', 'Aprobado'], ['por_revisar', 'Por revisar'], ['devuelto', 'Devuelto']], medio: true },
       { k: 'nota', label: 'Nota', tipo: 'textarea' },
     ], x, {
-      extra: x.foto_id ? '<button type="button" class="btn chico" id="foto-d" style="margin-bottom:12px">📷 Ver foto</button>' : '',
+      extra: x.foto_id ? `<div class="fila" style="margin-bottom:12px">${[x.foto_id, x.foto2_id].filter(Boolean).map((id, n) => `<button type="button" class="btn chico" data-foto-d="${id}">📷 Ver foto ${n + 1}</button>`).join('')}</div>` : '',
       borrar: async () => {
         if (!await confirmar('¿Borrar esta carga?', { si: 'Borrar', peligro: true })) return false;
         await api('diesel_borrar', { id: x.id }); toast('Borrada'); return true;
       },
       alGuardar: async v => { await api('diesel_guardar', { ...v, id: x.id }); toast('Guardado'); },
     });
-    const b = document.querySelector('#foto-d');
-    if (b) b.onclick = async () => { try { verFoto(await traerFoto(api, x.foto_id)); } catch (e) { toast(e.message, 'error'); } };
+    document.querySelectorAll('[data-foto-d]').forEach(b => b.onclick = async () => { try { verFoto(await traerFoto(api, +b.dataset.fotoD)); } catch (e) { toast(e.message, 'error'); } });
     if (await prom) diesel(el);
   });
 }

@@ -32,6 +32,21 @@ export function leerNumero(txt) {
   const n = Number(v);
   return isNaN(n) ? null : n;
 }
+// Toneladas con coma: 32,85
+export function toneladas(v) { return v === null || v === undefined || v === '' ? '' : String(Number(v)).replace('.', ','); }
+// La hora guardada (14:05) como se lee aquí: 2:05 p. m.
+export function horaBonita(h) {
+  if (!h) return '';
+  const [a, b] = h.split(':');
+  return `${+a % 12 || 12}:${b} ${+a < 12 ? 'a. m.' : 'p. m.'}`;
+}
+// Aviso si litros × precio no da el monto (se perdona 1 % por redondeo)
+export function avisoDiesel(litros, precio, monto) {
+  if (!litros || !precio || !monto) return '';
+  const da = litros * precio;
+  return Math.abs(da - monto) <= Math.max(100, monto * 0.01) ? '' : `${num(litros, 2)} litros × ₡${num(precio, 2)} da ${colones(da)}, pero el monto dice ${colones(monto)}.`;
+}
+export const soloNumeros = t => String(t || '').replace(/\D/g, '');
 export function colones(v) {
   if (v === null || v === undefined || isNaN(v)) return '—';
   const n = Math.round(Number(v));
@@ -182,24 +197,30 @@ export function formulario(titulo, campos, valores = {}, { guardar = 'Guardar', 
 }
 
 // ===== Fotos =====
-// Reduce la foto a máximo 1400 px y JPEG para que suba rápido con poca señal.
-export function comprimirFoto(file, max = 1400, calidad = 0.68) {
+// Pasa el archivo a un lienzo, sin pasar de "max" puntos por lado.
+export function abrirFoto(file, max = 2000) {
   return new Promise((res, rej) => {
     const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      let { width: w, height: h } = img;
-      const k = Math.min(1, max / Math.max(w, h));
-      w = Math.round(w * k); h = Math.round(h * k);
-      const c = document.createElement('canvas');
-      c.width = w; c.height = h;
-      c.getContext('2d').drawImage(img, 0, 0, w, h);
-      URL.revokeObjectURL(url);
-      res(c.toDataURL('image/jpeg', calidad));
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('No se pudo leer la foto.')); };
+    const url = typeof file === 'string' ? file : URL.createObjectURL(file);
+    const soltar = () => { if (typeof file !== 'string') URL.revokeObjectURL(url); };
+    img.onload = () => { const c = lienzo(img, img.width, img.height, max); soltar(); res(c); };
+    img.onerror = () => { soltar(); rej(new Error('No se pudo abrir la foto. Pruebe con otra.')); };
     img.src = url;
   });
+}
+function lienzo(img, w, h, max, giro = 0) { // giro: cuartos de vuelta a la derecha
+  const k = Math.min(1, max / Math.max(w, h));
+  w = Math.round(w * k); h = Math.round(h * k);
+  const c = document.createElement('canvas');
+  c.width = giro % 2 ? h : w; c.height = giro % 2 ? w : h;
+  const x = c.getContext('2d');
+  x.translate(c.width / 2, c.height / 2); x.rotate(giro * Math.PI / 2);
+  x.drawImage(img, -w / 2, -h / 2, w, h);
+  return c;
+}
+// Reduce la foto a máximo 1400 px y JPEG para que suba rápido con poca señal.
+export function fotoParaEnviar(c, giro = 0, max = 1400, calidad = 0.68) {
+  return lienzo(c, c.width, c.height, max, giro).toDataURL('image/jpeg', calidad);
 }
 
 const cacheFotos = new Map();

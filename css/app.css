@@ -141,6 +141,7 @@ input, select, textarea { font-size: 16px; } /* 16px evita que el iPhone acerque
 .campo.medio { grid-column: span 1; }
 @media (max-width: 520px) { .campo.medio { grid-column: span 2; } }
 .campo > span { font-size: .85rem; color: var(--suave); }
+.campo > span em { font-style: normal; font-weight: 700; }
 .campo small { color: var(--suave); font-size: .78rem; }
 input[type=text], input[type=password], input[type=date], input[type=number], select, textarea, .entrada {
   width: 100%; background: #0f1318; border: 1px solid var(--borde); border-radius: 11px; padding: 12px; min-height: 48px; outline: none;
@@ -206,12 +207,18 @@ input[type=date] { min-width: 0; }
 .opcion small { color: var(--suave); }
 .opcion.elegida { background: var(--acento); border-color: var(--acento); color: #111; }
 .opcion.elegida small { color: #3a2a06; }
-.zona-foto {
-  border: 2px dashed var(--borde); border-radius: 18px; min-height: 260px; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 10px; text-align: center; padding: 16px; cursor: pointer; background: var(--panel);
-}
-.zona-foto .ico { font-size: 3rem; }
-.zona-foto img { max-width: 100%; max-height: 50dvh; border-radius: 12px; }
+.btn.modo { flex-direction: column; min-height: 104px; margin-top: 14px; border-radius: 18px; gap: 4px; }
+.btn.modo b { font-size: 1.3rem; } .btn.modo small { font-weight: 500; opacity: .8; font-size: .92rem; }
+.dos-botones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.dos-botones > :only-child { grid-column: span 2; }
+.foto-lista { background: var(--panel); border: 1px solid var(--borde); border-radius: 16px; padding: 10px; margin-top: 10px; }
+.foto-lista img { display: block; width: 100%; max-height: 34dvh; object-fit: contain; border-radius: 10px; margin-bottom: 8px; cursor: pointer; }
+.grupo { font-weight: 800; margin: 18px 0 8px; font-size: 1.05rem; }
+.campos.juntos { align-items: end; } .campos.juntos .campo.medio { grid-column: span 1; }
+.campos.juntos input { font-size: 1.25rem; font-weight: 700; min-height: 56px; }
+.campos.juntos input::placeholder { font-weight: 400; font-size: 1rem; }
+.rotulo { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; } .rotulo i, .rotulo em { font-style: normal; font-weight: 700; }
+.leyendo { text-align: center; padding-top: 60px; } .leyendo .rueda { width: 56px; height: 56px; margin: 0 auto 18px; } .leyendo .btn { margin-top: 24px; }
 .botones-paso {
   position: sticky; bottom: calc(var(--barra) + var(--seguro-abajo) + 8px); display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-top: 18px;
   background: linear-gradient(transparent, var(--fondo) 30%); padding-top: 14px;
@@ -283,3 +290,7 @@ table.tabla { width: 100%; border-collapse: collapse; font-size: .92rem; }
   .barra.actual .b { background: #b36b00; } .barra .b { background: #999; }
 }
 .solo-imprimir { display: none; }
+
+/* ===== Revisar con dos fotos ===== */
+.revision .foto { flex-direction: column; gap: 10px; }
+.revision .foto.dos img { max-height: 48dvh; }

@@ -28,7 +28,7 @@ export async function render(el) {
         <div class="suave chico" style="margin-bottom:6px">${vs.length} viajes · el más viejo de hace ${dias(vs.reduce((m, v) => v.fecha < m ? v.fecha : m, vs[0].fecha))} días</div>
         ${vs.map(v => `<label class="fila entre" style="padding:8px 0;border-top:1px solid var(--borde);cursor:pointer">
           <span class="fila"><input type="checkbox" data-id="${v.id}" ${marcados.has(v.id) ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--acento)">
-          <span>${fechaCorta(v.fecha)} · ${esc(v.camion)} · ${esc(v.material || '')}${v.guia ? ' · guía #' + esc(v.guia) : ''}${v.factura ? ' · fact. ' + esc(v.factura) : ''}</span></span>
+          <span>${fechaCorta(v.fecha)} · ${esc(v.camion)} · ${esc(v.material || '')}${v.guia ? ' · boleta ' + esc(v.guia) : ''}${v.factura ? ' · fact. ' + esc(v.factura) : ''}</span></span>
           <span class="fila">${badge(v.estado)} <b>${colones(v.tarifa)}</b></span></label>`).join('')}
       </div>`).join('')}`;
     el.querySelectorAll('[data-id]').forEach(c => c.onchange = () => { c.checked ? marcados.add(+c.dataset.id) : marcados.delete(+c.dataset.id); pintar(); });
@@ -41,7 +41,7 @@ export async function render(el) {
     };
     el.querySelector('#pagar').onclick = () => cambiar('pagado');
     el.querySelector('#excel').onclick = () => {
-      const filas = [['Cliente', 'Fecha', 'Días', 'Camión', 'Material', 'Guía', 'Factura', 'Estado', 'Monto']];
+      const filas = [['Cliente', 'Fecha', 'Días', 'Camión', 'Material', 'Boleta', 'Factura', 'Estado', 'Monto']];
       r.viajes.forEach(v => filas.push([v.cliente || '', fechaCorta(v.fecha), dias(v.fecha), v.camion, v.material || '', v.guia || '', v.factura || '', v.estado, Number(v.tarifa)]));
       descargarExcel('Por cobrar ' + hoy(), [{ nombre: 'Por cobrar', filas }]);
     };

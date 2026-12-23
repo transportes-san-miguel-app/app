@@ -1,6 +1,7 @@
 // Revisar viajes y cargas de diésel con la foto al lado (administrador)
 import { api } from './api.js';
-import { esc, colones, num, fechaHora, toast, traerFoto, verFoto, leerNumero, opciones } from './util.js';
+import { esc, colones, num, fechaHora, toast, traerFoto, verFoto, leerNumero, opciones, toneladas, horaBonita, avisoDiesel, soloNumeros, fechaCorta } from './util.js';
+import { aToneladas, leerHora } from './boleta.js';
 import { datosAdmin } from './datos.js';
 import { ponerPendientes } from './main.js';
 
@@ -14,6 +15,18 @@ export async function render(el) {
   const sel = (k, lista2, val, vacio = '—') => `<select data-k="${k}"><option value="">${vacio}</option>${lista2.map(([v, t]) => `<option value="${v}" ${String(v) === String(val ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
   const campo = (lbl, ctrl, medio = true) => `<label class="campo ${medio ? 'medio' : ''}"><span>${lbl}</span>${ctrl}</label>`;
   const inp = (k, v, modo = 'decimal') => `<input type="text" inputmode="${modo}" data-k="${k}" value="${esc(v ?? '')}">`;
+
+  // Lo que el administrador debe mirar con cuidado
+  function avisosViaje(x) {
+    const a = [], placa = soloNumeros(d.camiones.find(c => String(c.id) === String(x.camion_id))?.placa);
+    if (!x.foto_id) a.push('Sin foto: el chofer lo llenó a mano.');
+    if (x.placa_ticket && placa && x.placa_ticket !== placa) a.push(`La placa del ticket es ${x.placa_ticket} y la del camión es ${placa}.`);
+    if (x.fecha_ticket && x.fecha_ticket !== x.fecha) a.push(`El ticket dice ${fechaCorta(x.fecha_ticket)} y el viaje quedó con fecha ${fechaCorta(x.fecha)}.`);
+    const faltan = [['folio', 'folio'], ['toneladas', 'peso'], ['guia', 'No. de boleta'], ['num_viaje', 'No. de viaje'], ['hora', 'hora']].filter(([k]) => x[k] === null || x[k] === undefined || x[k] === '').map(y => y[1]);
+    if (faltan.length) a.push('Falta: ' + faltan.join(', ') + '.');
+    return a;
+  }
+  const ponerAvisos = lista2 => { const c = el.querySelector('#avisos'); if (c) c.innerHTML = lista2.map(t => `<div class="aviso-banda" style="margin:10px 0 0">${esc(t)}</div>`).join(''); };
 
   function pintar() {
     if (!el.isConnected) return;
@@ -32,19 +45,26 @@ export async function render(el) {
     if (esViaje) {
       const costoKm = Number(x.km) ? Number(x.costo_estimado) / Number(x.km) : 0;
       x._costoKm = x._costoKm ?? costoKm;
+      x._leidos = x._leidos ?? (x.leidos || '').split(',');
+      if (!x._listo) { x.toneladas = toneladas(x.toneladas); x.hora = horaBonita(x.hora); x._listo = true; }
+      const de = k => x._leidos.includes(k) ? ' <em class="verde">✓ leído</em>' : x[k] ? ' <em>a mano</em>' : '';
       datos = `<div class="fila entre"><span class="suave">Enviado por ${esc(x.chofer || '—')} · ${esc(fechaHora(x.creado))}</span><span class="badge b-por_revisar">Por revisar</span></div>
         <div class="dato-grande" style="margin-top:6px">${esc(x.camion)}</div>
         <div style="font-size:1.15rem;font-weight:700">${esc(x.origen || '')} → ${esc(x.cliente || '')}</div>
-        <div class="suave">${esc(x.material || '')} · ${num(x.km)} km automáticos${x.guia ? ' · guía #' + esc(x.guia) : ''}</div>
+        <div class="suave">${esc(x.material || '')} · ${num(x.km)} km automáticos</div>
+        <div id="avisos"></div>
         <div class="campos" style="margin-top:14px">
-          ${campo('Toneladas', inp('toneladas', x.toneladas))}
+          ${campo('Folio' + de('folio'), inp('folio', x.folio, 'text'))}
+          ${campo('Peso neto (t)' + de('toneladas'), inp('toneladas', x.toneladas))}
+          ${campo('No. de boleta (rojo)' + de('guia'), inp('guia', x.guia, 'text'))}
+          ${campo('No. de viaje' + de('num_viaje'), inp('num_viaje', x.num_viaje, 'text'))}
+          ${campo('Hora en que botó' + de('hora'), inp('hora', x.hora, 'text'))}
           ${campo('Tarifa del viaje ₡', inp('tarifa', x.tarifa, 'numeric'))}
         </div>
         <div class="trio" id="calc"></div>
         <details style="margin:6px 0 4px"><summary class="suave" style="cursor:pointer">¿Algo mal? Toque aquí para corregir camión, cliente, material, fecha…</summary>
           <div class="campos" style="margin-top:10px">
             ${campo('Fecha', `<input type="date" data-k="fecha" value="${esc(x.fecha)}">`)}
-            ${campo('Guía', inp('guia', x.guia, 'text'))}
             ${campo('Camión', sel('camion_id', opciones(d.camiones), x.camion_id))}
             ${campo('Chofer', sel('chofer_id', opciones(choferes), x.chofer_id))}
             ${campo('Cliente y ruta', sel('ruta_id', d.rutas.map(r2 => [r2.id, `${r2.origen} → ${r2.cliente} · ${num(r2.km)} km`]), x.ruta_id))}
@@ -56,10 +76,13 @@ export async function render(el) {
       datos = `<div class="fila entre"><span class="suave">Enviado por ${esc(x.chofer || '—')} · ${esc(fechaHora(x.creado))}</span><span class="badge b-por_revisar">Por revisar</span></div>
         <div class="dato-grande" style="margin-top:6px">⛽ ${esc(x.camion)}</div>
         <div class="suave">Odómetro registrado del camión: ${num(x.odometro_camion)} km</div>
+        <div id="avisos"></div>
         <div class="campos" style="margin-top:14px">
           ${campo('Litros', inp('litros', x.litros))}
+          ${campo('Precio por litro ₡', inp('precio_litro', x.precio_litro))}
           ${campo('Monto ₡', inp('monto', x.monto, 'numeric'))}
-          ${campo('Odómetro (km) — digítelo viendo la foto', inp('odometro', x.odometro, 'numeric'), false)}
+          ${campo('Odómetro (km) — digítelo viendo la foto', inp('odometro', x.odometro, 'numeric'))}
+          ${campo('Estación de servicio', inp('estacion', x.estacion, 'text'))}
           ${campo('Fecha', `<input type="date" data-k="fecha" value="${esc(x.fecha)}">`)}
           ${campo('Camión', sel('camion_id', opciones(d.camiones), x.camion_id))}
         </div>
@@ -72,11 +95,12 @@ export async function render(el) {
         <button class="btn verde grande" id="aprobar" style="flex:1">Aprobar<span class="solo-pc">&nbsp;(A)</span></button></div>
       </div></div>`;
 
-    if (x.foto_id) traerFoto(api, x.foto_id).then(src => {
+    if (x.foto_id) Promise.all([x.foto_id, x.foto2_id].filter(Boolean).map(id => traerFoto(api, id))).then(src => {
       const f = el.querySelector('#foto');
       if (!f || lista[i] !== x) return;
-      f.innerHTML = `<img src="${esc(src)}" alt="Foto de la boleta">`;
-      f.onclick = () => verFoto(src);
+      f.classList.toggle('dos', src.length > 1);
+      f.innerHTML = src.map((s, n) => `<img src="${esc(s)}" alt="Foto ${n + 1}">`).join('');
+      f.querySelectorAll('img').forEach((m, n) => { m.onclick = () => verFoto(src[n]); });
     }).catch(() => { const f = el.querySelector('#foto'); if (f) f.innerHTML = '<span class="suave">No se pudo cargar la foto</span>'; });
 
     el.querySelectorAll('[data-mover]').forEach(b => b.onclick = () => mover(+b.dataset.mover));
@@ -88,16 +112,18 @@ export async function render(el) {
         if (rr) { x.km = rr.km; x.tarifa = rr.tarifa; x.cliente_id = rr.cliente_id; pintar(); }
       }
     }));
-    if (esViaje) calcular(x);
+    calcular(x);
     el.querySelector('#aprobar').onclick = () => decidir(x, true);
     el.querySelector('#devolver').onclick = () => decidir(x, false);
   }
 
   function leer(x) {
     el.querySelectorAll('[data-k]').forEach(c => { x[c.dataset.k] = c.value; });
-    if (x.tipo === 'viaje') calcular(x);
+    calcular(x);
   }
   function calcular(x) {
+    if (x.tipo !== 'viaje') { const a = avisoDiesel(leerNumero(x.litros), leerNumero(x.precio_litro), leerNumero(x.monto)); ponerAvisos(a ? [a] : []); return; }
+    ponerAvisos(avisosViaje(x));
     const c = el.querySelector('#calc'); if (!c) return;
     const km = leerNumero(x.km) || 0, tarifa = leerNumero(x.tarifa) || 0;
     const costo = Math.round(km * x._costoKm), gan = tarifa - costo;
@@ -113,19 +139,21 @@ export async function render(el) {
       el.querySelector('[data-k=nota]').focus();
       return;
     }
+    const hora = x.tipo === 'viaje' ? leerHora(x.hora) : null;
+    if (x.tipo === 'viaje' && String(x.hora || '').trim() && !hora) return toast('Escriba la hora así: 9:20 a. m.', 'error');
     const botones = el.querySelectorAll('#aprobar,#devolver');
     botones.forEach(b => b.disabled = true);
     try {
       if (x.tipo === 'viaje') {
         await api('viaje_guardar', {
           id: x.id, fecha: x.fecha, camion_id: x.camion_id, chofer_id: x.chofer_id, ruta_id: x.ruta_id, cliente_id: x.cliente_id,
-          material_id: x.material_id, guia: x.guia, km: leerNumero(x.km), toneladas: leerNumero(x.toneladas), tarifa: leerNumero(x.tarifa),
+          material_id: x.material_id, guia: x.guia, km: leerNumero(x.km), toneladas: aToneladas(x.toneladas), folio: x.folio, num_viaje: x.num_viaje, hora, tarifa: leerNumero(x.tarifa),
           nota: aprobar ? null : x.nota, estado: aprobar ? 'aprobado' : 'devuelto',
         });
       } else {
         await api('diesel_guardar', {
           id: x.id, fecha: x.fecha, camion_id: x.camion_id, litros: leerNumero(x.litros), monto: leerNumero(x.monto),
-          odometro: leerNumero(x.odometro), nota: aprobar ? null : x.nota, estado: aprobar ? 'aprobado' : 'devuelto',
+          precio_litro: leerNumero(x.precio_litro), estacion: x.estacion, odometro: leerNumero(x.odometro), nota: aprobar ? null : x.nota, estado: aprobar ? 'aprobado' : 'devuelto',
         });
       }
       toast(aprobar ? 'Aprobado ✓' : 'Devuelto al chofer');
