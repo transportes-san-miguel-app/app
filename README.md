@@ -6,9 +6,16 @@ Diseño B «Modo patio» (oscuro, botones grandes).
 - **App:** JavaScript con módulos ES, sin compilar. Se publica tal cual (GitHub Pages).
 - **Servidor:** Supabase (proyecto `transportes-san-miguel`). Todas las tablas tienen RLS y ninguna política:
   la app solo llama `login`, `buscar_usuarios` y `api(p_token, p)`, que revisan la sesión y el rol.
-- **SQL:** carpeta `sql/` en orden (01 tablas, 02 funciones, 03 datos iniciales).
+- **SQL:** carpeta `sql/` en orden (01 tablas, 02 funciones, 03 datos iniciales, 04 boletas y tickets; el último trae la función `api` completa).
 - **Roles:** administrador (todo) y chofer (sube viajes y diésel; solo ve su camión y sus viajes, sin precios).
 - **Primer ingreso:** usuario `admin`, contraseña temporal `12345` (la app obliga a cambiarla).
+
+## Lector de fotos (gratis, dentro del teléfono)
+- `js/lector.js` descarga una sola vez las piezas de `lector/` (15 MB) y las guarda en la caja `lector-tsm-1`, que no se borra con las versiones.
+- `js/lector_worker.js` busca el texto impreso, endereza la foto y lee; `js/boleta.js` saca folio, peso, placa, fecha y material del ticket.
+- Las fotos no salen a ningún otro servicio. La letra a mano no se lee.
+- Piezas libres: modelos PP-OCRv3 de PaddleOCR (licencia Apache 2.0) y onnxruntime-web 1.17.3 (licencia MIT).
+- Si se cambian archivos de `lector/`, subir también el número de la caja en `js/lector.js`.
 
 ## Publicar una versión nueva
 1. Cambiar `VERSION` en `js/config.js` y en `sw.js` (si hay archivos nuevos, agregarlos a `ARCHIVOS` en `sw.js`).

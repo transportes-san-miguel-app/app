@@ -1,10 +1,12 @@
 // Service worker: guarda la app en el teléfono para que abra rápido y sin señal.
+// El lector de fotos (carpeta lector/, 15 MB) se guarda aparte: ver js/lector.js.
 // Al publicar una versión nueva, cambiar VERSION (y la de js/config.js).
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const CACHE = 'tsm-' + VERSION;
 const ARCHIVOS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/main.js', 'js/config.js', 'js/api.js', 'js/util.js', 'js/datos.js', 'js/filtros.js', 'js/xlsx.js',
+  'js/lector.js', 'js/lector_worker.js', 'js/boleta.js', 'lector/ort.min.js',
   'js/ui_login.js', 'js/ui_chofer.js', 'js/ui_tablero.js', 'js/ui_revisar.js', 'js/ui_viajes.js',
   'js/ui_camiones.js', 'js/ui_mant.js', 'js/ui_cobros.js', 'js/ui_mas.js',
   'icons/logo_claro.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-192.png', 'icons/maskable-512.png',
