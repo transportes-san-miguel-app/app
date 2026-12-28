@@ -40,7 +40,7 @@ export async function render(el) {
 }
 
 // ===== Usuarios / choferes =====
-const TIPOS_LICENCIA = ['B1', 'B2', 'B3', 'B4', 'D', 'E', 'Otra'];
+const TIPOS_LICENCIA = ['B1', 'B2', 'B3', 'B4', 'D', 'E1', 'E2', 'Otra'];
 export async function usuarios(el) {
   const d = await datosAdmin(true);
   // Primero las licencias vencidas, luego las que están por vencer
