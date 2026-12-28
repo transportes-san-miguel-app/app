@@ -1,6 +1,6 @@
 // Buscadores: lista con caja de buscar (chofer y listas) y buscador de viajes con varias opciones (administrador).
 import { api } from './api.js';
-import { esc, modal, fechaCorta, ESTADOS } from './util.js';
+import { esc, modal, fechaCorta, ESTADOS, maneja } from './util.js';
 
 // Sin tildes ni mayúsculas, conservando el largo del texto para poder resaltar
 const llano = s => [...String(s ?? '')].map(c => c.normalize('NFD')[0].toLowerCase()).join('');
@@ -74,7 +74,7 @@ export function pedido(f) {
 
 function catalogo(d) {
   const de = (t, lista, nom = x => x.nombre) => lista.map(x => ({ t, v: String(x.id), n: nom(x), extra: x.placa || '' }));
-  return [...de('clientes', d.clientes), ...de('camiones', d.camiones), ...de('choferes', d.usuarios.filter(u => u.rol === 'chofer')),
+  return [...de('clientes', d.clientes), ...de('camiones', d.camiones), ...de('choferes', d.usuarios.filter(maneja)),
     ...de('materiales', d.materiales), ...de('rutas', d.rutas, r => `${r.origen} → ${r.cliente}`),
     ...Object.entries({ ...ESTADOS, por_cobrar: 'Por cobrar' }).map(([v, n]) => ({ t: 'estados', v, n, extra: '' }))];
 }

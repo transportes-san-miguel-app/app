@@ -51,7 +51,7 @@ const VISTAS_CHOFER = {
 
 let pendientes = 0, cerradaSola = false;
 
-function esAdmin() { return sesion.perfil?.rol === 'admin'; }
+const esAdmin = () => sesion.admin;
 
 function ruta() {
   const h = location.hash.replace(/^#\/?/, '');
@@ -66,11 +66,18 @@ function armarMarco() {
     <header class="arriba">
       <a class="marca" href="#/"><img src="icons/logo_claro.png" alt="">SAN MIGUEL</a>
       <nav class="nav-arriba">${menu.map(m => `<a href="#/${m.id}" data-v="${m.id}">${esc(m.txt)}${m.cuenta ? '<span class="cuenta oculto"></span>' : ''}</a>`).join('')}</nav>
-      <span class="quien">${esc(p.nombre)} · ${p.rol === 'admin' ? 'Administrador' : 'Chofer'}</span>
+      <span class="quien">${esc(p.nombre)} · ${esAdmin() ? 'Administrador' : 'Chofer'}</span>
+      ${sesion.dosRoles ? `<button class="btn chico cambiar-modo" id="modo">⇄ ${esAdmin() ? 'Modo chofer' : 'Administrar'}</button>` : ''}
     </header>
     <main class="contenido" id="vista"></main>
     <nav class="nav-abajo">${menu.filter(m => m.abajo).map(m => `<a href="#/${m.id}" data-v="${m.id}"><span class="ico">${m.ico}</span>${esc(m.txt)}${m.cuenta ? '<span class="cuenta oculto"></span>' : ''}</a>`).join('')}</nav>
   </div>`;
+  if ($('#modo')) $('#modo').onclick = () => {
+    sesion.ponerModo(esAdmin() ? 'chofer' : 'admin');
+    olvidar(); db.del('catalogos'); // la copia del otro modo puede traer precios
+    history.replaceState(null, '', '#/');
+    iniciar();
+  };
 }
 
 function marcarMenu(vista) {

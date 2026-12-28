@@ -1,6 +1,6 @@
 // Más: usuarios y choferes, clientes/rutas/materiales, diésel, gastos, contraseña, instalar y salir.
 import { api, sesion } from './api.js';
-import { esc, colones, num, fechaCorta, badge, toast, formulario, confirmar, hoy, opciones, traerFoto, verFoto, db } from './util.js';
+import { esc, colones, num, fechaCorta, badge, toast, formulario, confirmar, hoy, opciones, traerFoto, verFoto, db, maneja } from './util.js';
 import { datosAdmin, olvidar } from './datos.js';
 import { VERSION } from './config.js';
 import { filtroInicial } from './filtros.js';
@@ -8,7 +8,7 @@ import { coincide } from './buscar.js';
 import { avisoLicencias, estadoLicencia, textoLicencia } from './ui_mantener.js';
 
 export async function render(el) {
-  const admin = sesion.perfil.rol === 'admin';
+  const admin = sesion.admin;
   const p = sesion.perfil;
   el.innerHTML = `<div class="${admin ? '' : 'chofer-max'}" style="max-width:640px">
     <h1>Más</h1>
@@ -54,17 +54,19 @@ export async function usuarios(el) {
     <div class="buscador"><span>🔍</span><input type="text" id="busca" autocomplete="off" aria-label="Buscar" placeholder="Buscar…"></div>
     ${gente.map((u, i) => `<div class="item click" data-i="${i}" style="${u.activo ? '' : 'opacity:.55'}"><div>
       <div class="t">${esc(u.nombre)} <span class="suave chico">· ${esc(u.usuario)}</span></div>
-      <div class="s">${u.rol === 'admin' ? 'Administrador' : 'Chofer'}${u.camion ? ' · ' + esc(u.camion) : ''}${u.rol === 'chofer' && !u.camion ? ' · sin camión' : ''}${u.telefono ? ' · ' + esc(u.telefono) : ''}</div>
+      <div class="s">${u.rol === 'admin' ? (u.tambien_chofer ? 'Administrador y chofer' : 'Administrador') : 'Chofer'}${u.camion ? ' · ' + esc(u.camion) : ''}${maneja(u) && !u.camion ? ' · sin camión' : ''}${u.telefono ? ' · ' + esc(u.telefono) : ''}</div>
       ${textoLicencia(u)}</div>
       <div>${u.activo ? '' : '<span class="badge b-pagado">Inactivo</span>'}${u.debe_cambiar ? ' <span class="badge b-por_revisar">Clave temporal</span>' : ''}</div></div>`).join('')}`;
   const editar = async u => {
     const r = await formulario(u.id ? 'Editar usuario' : 'Nuevo usuario', [
       { k: 'nombre', label: 'Nombre completo', req: true },
       { k: 'usuario', label: 'Usuario para entrar', req: true, medio: true, ayuda: 'Sin espacios ni tildes. Ej.: luis.mora' },
-      { k: 'rol', label: 'Rol', tipo: 'select', vacio: false, opciones: [['chofer', 'Chofer'], ['admin', 'Administrador']], medio: true },
       { k: 'camion_id', label: 'Camión asignado', tipo: 'select', vacio: 'Ninguno (escoge al enviar)', opciones: opciones(d.camiones.filter(c => c.activo || c.id === u.camion_id)), medio: true },
       { k: 'telefono', label: 'Teléfono', medio: true },
       { k: 'cedula', label: 'Cédula', medio: true },
+      { tipo: 'titulo', label: '¿Qué puede hacer?' },
+      { k: 'es_admin', label: 'Administrador', tipo: 'check', def: false },
+      { k: 'es_chofer', label: 'Chofer (sube viajes y diésel)', tipo: 'check', def: false },
       { tipo: 'titulo', label: 'Licencia' },
       { k: 'licencia_tipo', label: 'Tipo', tipo: 'select', opciones: TIPOS_LICENCIA.map(t => [t, t]), medio: true },
       { k: 'licencia_vence', label: 'Vence', tipo: 'date', medio: true },
@@ -72,13 +74,19 @@ export async function usuarios(el) {
       { k: 'clave', label: u.id ? 'Contraseña nueva (solo si la olvidó)' : 'Contraseña inicial', tipo: 'password', req: !u.id, ayuda: 'Mínimo 4 caracteres. Se le pedirá cambiarla al entrar.' },
       { k: 'activo', label: 'Activo (puede entrar)', tipo: 'check', def: true },
       ...(yo.principal && u.id !== yo.id ? [{ k: 'principal', label: 'Ve el historial de cambios (solo administradores)', tipo: 'check', def: false }] : []),
-    ], u, {
-      alGuardar: async datos => {
+    ], { ...u, es_admin: u.rol === 'admin', es_chofer: maneja(u) }, {
+      alGuardar: async ({ es_admin, es_chofer, ...datos }) => {
+        if (!es_admin && !es_chofer) throw new Error('Marque si es administrador, chofer o los dos.');
+        datos.rol = es_admin ? 'admin' : 'chofer'; datos.tambien_chofer = es_admin && es_chofer;
         if (!u.id) datos.usuario = (datos.usuario || '').toLowerCase();
         await api('usuario_guardar', { ...datos, id: u.id }); olvidar(); toast('Usuario guardado');
       },
     });
-    if (r) usuarios(el);
+    if (!r) return;
+    if (u.id === yo.id) { // se cambió a sí mismo: que el menú quede al día
+      sesion.perfilNuevo((await api('yo')).perfil); location.reload(); return;
+    }
+    usuarios(el);
   };
   el.querySelector('#nuevo').onclick = () => editar({ rol: 'chofer', activo: true });
   el.querySelectorAll('[data-i]').forEach(x => x.onclick = () => editar(gente[+x.dataset.i]));
@@ -171,7 +179,7 @@ export async function diesel(el) {
       <div class="s">${fechaCorta(x.fecha)} · ${esc(x.chofer || '')}${x.odometro ? ' · ' + num(x.odometro) + ' km' : ''}${x.estacion ? ' · ' + esc(x.estacion) : ''}</div></div>${badge(x.estado)}</div>`).join('')}`;
   const cambio = () => { f.desde = el.querySelector('#desde').value; f.hasta = el.querySelector('#hasta').value; f.camion_id = el.querySelector('#cam').value || null; db.set('filtro_diesel', f); diesel(el); };
   ['#desde', '#hasta', '#cam'].forEach(s => el.querySelector(s).onchange = cambio);
-  const choferes = d.usuarios.filter(u => u.rol === 'chofer');
+  const choferes = d.usuarios.filter(maneja);
   el.querySelector('#nuevo').onclick = async () => {
     if (await formulario('Registrar carga de diésel', [
       { k: 'camion_id', label: 'Camión', tipo: 'select', opciones: opciones(d.camiones), req: true, medio: true },
@@ -188,7 +196,7 @@ export async function diesel(el) {
     const x = r.diesel[+it.dataset.i];
     const prom = formulario('Carga de diésel', [
       { k: 'camion_id', label: 'Camión', tipo: 'select', opciones: opciones(d.camiones), req: true, medio: true },
-      { k: 'chofer_id', label: 'Chofer', tipo: 'select', opciones: opciones(d.usuarios.filter(u => u.rol === 'chofer' || u.id === x.chofer_id)), medio: true },
+      { k: 'chofer_id', label: 'Chofer', tipo: 'select', opciones: opciones(d.usuarios.filter(u => maneja(u) || u.id === x.chofer_id)), medio: true },
       { k: 'fecha', label: 'Fecha', tipo: 'date', req: true, medio: true },
       { k: 'litros', label: 'Litros', tipo: 'number', req: true, medio: true },
       { k: 'monto', label: 'Monto ₡', tipo: 'number', req: true, medio: true },

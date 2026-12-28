@@ -60,6 +60,7 @@ export function avisoDiesel(litros, precio, monto) {
   const da = litros * precio;
   return Math.abs(da - monto) <= Math.max(100, monto * 0.01) ? '' : `${num(litros, 2)} litros × ₡${num(precio, 2)} da ${colones(da)}, pero el monto dice ${colones(monto)}.`;
 }
+export const maneja = u => u.rol === 'chofer' || !!u.tambien_chofer; // choferes y dueños que también manejan
 export const soloNumeros = t => String(t || '').replace(/\D/g, '');
 export function colones(v) {
   if (v === null || v === undefined || isNaN(v)) return '—';

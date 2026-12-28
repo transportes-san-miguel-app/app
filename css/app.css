@@ -359,3 +359,6 @@ table.tabla { width: 100%; border-collapse: collapse; font-size: .92rem; }
 @media (min-width: 900px) { .guardar-abajo { bottom: 10px; } }
 .cambio-dato { overflow-wrap: anywhere; } .cambio-dato s { color: var(--suave); }
 .rejilla > .tarjeta { margin-top: 0; }
+
+.cambiar-modo { border-color: var(--acento); color: var(--acento); margin-left: auto; white-space: nowrap; }
+@media (min-width: 900px) { .cambiar-modo { margin-left: 0; } }

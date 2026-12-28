@@ -1,6 +1,6 @@
 // Mantenimientos del administrador: chofer de cada camión, avisos de licencia, km y tarifas en lista, historial.
 import { api, sesion } from './api.js';
-import { esc, num, colones, fechaCorta, hoy, leerNumero, modal, toast, horaBonita, toneladas, borrador, ESTADOS } from './util.js';
+import { esc, num, colones, fechaCorta, hoy, leerNumero, modal, toast, horaBonita, toneladas, borrador, maneja, ESTADOS } from './util.js';
 import { datosAdmin, olvidar } from './datos.js';
 import { coincide } from './buscar.js';
 
@@ -29,7 +29,7 @@ export function avisoLicencias(usuarios) {
 // ===== Cambiar el chofer de un camión. Devuelve true si se guardó =====
 export function cambiarChofer(camion, d) {
   return new Promise(res => {
-    const activos = d.usuarios.filter(u => u.activo && u.rol === 'chofer');
+    const activos = d.usuarios.filter(u => u.activo && maneja(u));
     const actuales = d.usuarios.filter(u => u.activo && u.camion_id === camion.id), otros = activos.filter(u => u.camion_id !== camion.id);
     const nombres = l => l.map(u => u.nombre).join(' y ');
     let nuevo, antes = 'sin', listo = false; // nuevo: chofer, null = dejar sin chofer, undefined = no ha escogido
@@ -131,7 +131,7 @@ export async function tarifas(el) {
 }
 
 // ===== Historial de cambios (solo el administrador principal) =====
-const CAMPOS = { nombre: 'Nombre', usuario: 'Usuario', rol: 'Rol', principal: 'Ve el historial', camion_id: 'Camión', cedula: 'Cédula', telefono: 'Teléfono', licencia_tipo: 'Tipo de licencia',
+const CAMPOS = { nombre: 'Nombre', usuario: 'Usuario', rol: 'Rol', principal: 'Ve el historial', tambien_chofer: 'También es chofer', camion_id: 'Camión', cedula: 'Cédula', telefono: 'Teléfono', licencia_tipo: 'Tipo de licencia',
   licencia_vence: 'Licencia vence', placa: 'Placa', marca: 'Marca', anio: 'Año', odometro: 'Odómetro', aceite_cada_km: 'Aceite cada (km)', costo_km: 'Costo por km', rendimiento_ref: 'Rendimiento normal',
   origen: 'Sale de', cliente_id: 'Cliente', chofer_id: 'Chofer', ruta_id: 'Ruta', material_id: 'Material', fecha: 'Fecha', estado: 'Estado', km: 'Km', tarifa: 'Tarifa', guia: 'Boleta', folio: 'Folio',
   num_viaje: 'No. de viaje', hora: 'Hora', toneladas: 'Peso (t)', factura: 'Factura', litros: 'Litros', precio_litro: 'Precio por litro', monto: 'Monto', estacion: 'Estación', tipo: 'Tipo', descripcion: 'Detalle',

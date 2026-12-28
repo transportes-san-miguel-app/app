@@ -1,11 +1,12 @@
 -- Transportes San Miguel · 07 · Mantenimientos del administrador (versión 1.4.0)
--- AGREGA: tipo de licencia, administrador principal, historial de cambios, cambio de chofer por camión y km/tarifas en lista.
+-- AGREGA: administradores que también son choferes, tipo de licencia, administrador principal, historial de cambios, cambio de chofer por camión y km/tarifas en lista.
 -- No borra nada ni toca viajes, diésel ni montos. Solo marca como «principal» al administrador más antiguo (1 fila).
 -- Correr después del 06: trae la función api completa, con lo del ingreso seguro incluido.
 -- La versión anterior de la app sigue funcionando después de correr esto. Se puede correr más de una vez.
 
 alter table public.usuarios add column if not exists licencia_tipo text;
 alter table public.usuarios add column if not exists principal boolean not null default false;  -- ve el historial de cambios
+alter table public.usuarios add column if not exists tambien_chofer boolean not null default false;  -- administrador que además maneja
 update public.usuarios set principal = true
   where id = (select id from public.usuarios where rol = 'admin' and activo order by id limit 1)
     and not exists (select 1 from public.usuarios where principal);
@@ -25,7 +26,9 @@ alter table public.cambios enable row level security;
 
 create or replace function public._perfil(u public.usuarios) returns jsonb
 language sql stable set search_path = public, extensions as $$
-  select jsonb_build_object('id', u.id, 'usuario', u.usuario, 'nombre', u.nombre, 'rol', u.rol,
+  select jsonb_build_object('id', u.id, 'usuario', u.usuario, 'nombre', u.nombre,
+    'rol', (select x.rol from public.usuarios x where x.id = u.id),  -- el de verdad, aunque esté en modo chofer
+    'tambien_chofer', u.tambien_chofer,
     'debe_cambiar', u.debe_cambiar, 'camion_id', u.camion_id, 'principal', u.principal,
     'camion', (select c.nombre from public.camiones c where c.id = u.camion_id))
 $$;
@@ -63,7 +66,7 @@ declare
 begin
   -- Sin administrador de por medio (chofer enviando, o trabajo directo en la base) no se anota
   if v_quien is null then return null; end if;
-  foreach k in array array['nombre','usuario','rol','principal','camion_id','cedula','telefono','licencia_tipo','licencia_vence',
+  foreach k in array array['nombre','usuario','rol','tambien_chofer','principal','camion_id','cedula','telefono','licencia_tipo','licencia_vence',
       'placa','marca','anio','odometro','aceite_cada_km','costo_km','rendimiento_ref','origen','cliente_id','chofer_id','ruta_id','material_id',
       'fecha','estado','km','tarifa','guia','folio','num_viaje','hora','toneladas','factura','litros','precio_litro','monto','estacion',
       'tipo','descripcion','costo','entrega_id','materiales','da_folio','notas','nota','activo'] loop
@@ -85,7 +88,7 @@ begin
     when 'mantenimientos' then 'Mantenimiento · ' || coalesce(public._legible('camion_id', x->'camion_id'), '') || ' · ' || to_char((x->>'fecha')::date, 'DD/MM/YYYY')
     when 'gastos' then 'Gasto · ' || coalesce(nullif(x->>'descripcion', ''), x->>'tipo') || ' · ' || to_char((x->>'fecha')::date, 'DD/MM/YYYY')
     when 'rutas' then 'Ruta · ' || (x->>'origen') || ' → ' || coalesce(public._legible('cliente_id', x->'cliente_id'), '')
-    when 'usuarios' then case when x->>'rol' = 'admin' then 'Administrador · ' else 'Chofer · ' end || (x->>'nombre')
+    when 'usuarios' then case when x->>'rol' = 'admin' then case when (x->>'tambien_chofer')::boolean then 'Administrador y chofer · ' else 'Administrador · ' end else 'Chofer · ' end || (x->>'nombre')
     when 'camiones' then 'Camión · ' || (x->>'nombre')
     when 'clientes' then 'Cliente · ' || (x->>'nombre')
     when 'materiales' then 'Material · ' || (x->>'nombre')
@@ -128,7 +131,7 @@ begin
       return jsonb_build_object('ok', true);
     end if;
     perform 1 from public.usuarios where id = v_nuevo or camion_id = v_cam order by id for update;
-    select camion_id into v_antes from public.usuarios where id = v_nuevo and activo and rol = 'chofer';
+    select camion_id into v_antes from public.usuarios where id = v_nuevo and activo and (rol = 'chofer' or tambien_chofer);
     if not found then return jsonb_build_object('ok', false, 'error', 'Ese chofer está inactivo o no existe.'); end if;
     if p->>'anteriores' = 'cambio' and (v_antes is null or v_antes = v_cam) then
       return jsonb_build_object('ok', false, 'error', 'Ese chofer ya no tiene otro camión para cambiar. Vuelva a abrir la pantalla.');
@@ -184,6 +187,8 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Su sesión terminó. Vuelva a entrar.', 'sesion', false);
   end if;
   update public.sesiones set ultimo = now() where token = p_token and ultimo < now() - interval '5 minutes';
+  -- Un dueño en modo chofer se trata igual que un chofer: sin precios, y lo que envía queda por revisar
+  if v_u.rol = 'admin' and v_u.tambien_chofer and p->>'modo' = 'chofer' then v_u.rol := 'chofer'; end if;
   -- Para el historial: quién hace el cambio y desde cuál acción
   perform set_config('tsm.usuario', case when v_u.rol = 'admin' then v_u.id::text else '' end, true), set_config('tsm.accion', a, true);
 
@@ -247,7 +252,7 @@ begin
                 group by v.cliente_id) s), '[]'),
       'estaciones', coalesce((select jsonb_agg(e order by e) from (select distinct d.estacion as e from public.diesel d where d.estacion is not null) s), '[]'),
       'choferes', case when v_u.rol = 'admin' then coalesce((select jsonb_agg(jsonb_build_object('id', u.id, 'nombre', u.nombre) order by u.nombre)
-          from public.usuarios u where u.activo and u.rol = 'chofer'), '[]') else '[]'::jsonb end);
+          from public.usuarios u where u.activo and (u.rol = 'chofer' or u.tambien_chofer)), '[]') else '[]'::jsonb end);
 
   elsif a = 'foto' then
     v_id := public._n(p, 'id')::bigint;
@@ -423,15 +428,16 @@ begin
         if length(coalesce(p->>'clave', '')) < 4 then
           return jsonb_build_object('ok', false, 'error', 'La contraseña inicial debe tener al menos 4 caracteres.');
         end if;
-        insert into public.usuarios(usuario, nombre, rol, clave_hash, debe_cambiar, activo, cedula, telefono, licencia_vence, camion_id, licencia_tipo)
+        insert into public.usuarios(usuario, nombre, rol, clave_hash, debe_cambiar, activo, cedula, telefono, licencia_vence, camion_id, licencia_tipo, tambien_chofer)
         values (v_usr, public._t(p, 'nombre'), v_rol, crypt(p->>'clave', gen_salt('bf', 10)), true, v_activo,
-                public._t(p, 'cedula'), public._t(p, 'telefono'), public._d(p, 'licencia_vence'), public._n(p, 'camion_id')::bigint, public._t(p, 'licencia_tipo'))
+                public._t(p, 'cedula'), public._t(p, 'telefono'), public._d(p, 'licencia_vence'), public._n(p, 'camion_id')::bigint, public._t(p, 'licencia_tipo'), v_rol = 'admin' and public._b(p, 'tambien_chofer', false))
         returning id into v_id;
       else
         update public.usuarios set usuario = v_usr, nombre = public._t(p, 'nombre'), rol = v_rol, activo = v_activo,
           cedula = public._t(p, 'cedula'), telefono = public._t(p, 'telefono'), licencia_vence = public._d(p, 'licencia_vence'),
           camion_id = public._n(p, 'camion_id')::bigint,
-          licencia_tipo = case when p ? 'licencia_tipo' then public._t(p, 'licencia_tipo') else licencia_tipo end
+          licencia_tipo = case when p ? 'licencia_tipo' then public._t(p, 'licencia_tipo') else licencia_tipo end,
+          tambien_chofer = v_rol = 'admin' and public._b(p, 'tambien_chofer', tambien_chofer)
         where id = v_id;
         if length(coalesce(p->>'clave', '')) > 0 then
           if length(p->>'clave') < 4 then
