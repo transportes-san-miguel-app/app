@@ -6,6 +6,7 @@ import { datosAdmin } from './datos.js';
 import { filtroInicial } from './filtros.js';
 import { buscadorViajes, buscaNumero, modernizar, pedido } from './buscar.js';
 import { descargarExcel } from './xlsx.js';
+import { fotosViaje } from './fotos_viaje.js';
 
 export async function editarViaje(v, d, alListo) {
   const choferes = d.usuarios.filter(u => u.activo || u.id === v.chofer_id);
@@ -27,28 +28,25 @@ export async function editarViaje(v, d, alListo) {
     { k: 'factura', label: 'N.º de factura', medio: true },
     { k: 'nota', label: 'Nota', tipo: 'textarea' },
   ], { estado: 'aprobado', fecha: hoy(), ...v, hora: horaBonita(v.hora), toneladas: toneladas(v.toneladas) }, {
-    extra: v.foto_id ? `<div class="fila" style="margin-bottom:12px">${[v.foto_id, v.foto2_id].filter(Boolean).map((id, n) => `<button type="button" class="btn chico" data-ver-foto="${id}">📷 Ver foto ${n + 1}</button>`).join('')}</div>` : '',
+    extra: '<div id="fotos-viaje"></div>',
     borrar: v.id ? async () => {
       if (!await confirmar('¿Borrar este viaje? No se puede deshacer.', { si: 'Borrar', peligro: true })) return false;
       try { await api('viaje_borrar', { id: v.id }); toast('Viaje borrado'); return true; } catch (e) { toast(e.message, 'error'); return false; }
     } : null,
     alGuardar: async datos => {
+      if (fotos.ocupado()) throw new Error('Espere a que termine de abrir la foto.');
       if (datos.hora) { const h = leerHora(datos.hora); if (!h) throw new Error('Escriba la hora así: 9:20 a. m.'); datos.hora = h; }
       if (datos.toneladas) { const t = aToneladas(datos.toneladas); if (!t || t > 100) throw new Error('Revise el peso.'); datos.toneladas = t; }
       if (datos.tarifa === null && datos.ruta_id) delete datos.tarifa;
-      await api('viaje_guardar', { ...datos, id: v.id });
+      await api('viaje_guardar', { ...datos, id: v.id, fotos: fotos.enviar() });
       toast('Viaje guardado');
     },
   });
+  const caja = document.querySelector('#fotos-viaje');
+  const fotos = fotosViaje(caja, caja.closest('form'), v, d);
   const r = await prom;
   if (r) alListo && alListo();
 }
-// El botón de foto dentro del formulario
-document.addEventListener('click', async e => {
-  const id = e.target.dataset?.verFoto;
-  if (id) try { verFoto(await traerFoto(api, +id)); } catch (err) { toast(err.message, 'error'); }
-});
-
 const CLAVE = 'filtro_viajes', GUARDADOS = 'filtros_guardados_filtro_viajes';
 
 export async function render(el) {
