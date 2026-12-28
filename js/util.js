@@ -7,6 +7,20 @@ export const db = {
   del(k) { localStorage.removeItem(PREFIJO + k); },
 };
 
+// Lo que está a medias (viaje, corrección, diésel) se guarda por persona: en un teléfono compartido nadie ve lo de otro.
+export const borrador = {
+  clave: que => `borrador_${que}.${db.get('sesion')?.perfil?.id ?? 0}`,
+  leer(que) { return db.get(this.clave(que)); },
+  guardar(que, datos) {
+    try { db.set(this.clave(que), datos); }
+    catch { // teléfono sin espacio: se sigue, pero avisado
+      if (!this.avisado) { this.avisado = true; toast('El teléfono no tiene espacio para guardar lo que lleva a medias. Envíelo antes de cerrar la app.', 'error'); }
+    }
+  },
+  borrar(que) { db.del(this.clave(que)); },
+  hayDe(id) { return ['viaje', 'corregir', 'diesel'].some(q => db.get(`borrador_${q}.${id}`)); },
+};
+
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 

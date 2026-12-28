@@ -9,10 +9,18 @@ export const sesion = {
   borrar() { db.del('sesion'); },
 };
 
+// Peticiones en camino: no se cierra la sesión a medio envío (ver cierre.js)
+let enCamino = 0;
+export const enviando = () => enCamino > 0;
+
 let alSalir = () => {};
 export function cuandoSeVence(fn) { alSalir = fn; }
 
 export async function rpc(fn, body) {
+  enCamino++;
+  try { return await pedir(fn, body); } finally { enCamino--; }
+}
+async function pedir(fn, body) {
   let res;
   try {
     res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {

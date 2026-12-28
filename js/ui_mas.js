@@ -20,16 +20,18 @@ export async function render(el) {
       <a href="#/usuarios"><span class="ico">👥</span>Choferes y usuarios</a>
       <a href="#/clientes"><span class="ico">🏗️</span>Listas de las boletas (clientes, rutas, materiales)</a>
       <a href="#/gastos"><span class="ico">🧾</span>Otros gastos (salarios, peajes, seguros…)</a>` : ''}
+      ${admin ? '<a href="#/seguridad"><span class="ico">🔒</span>Seguridad (cierre automático)</a>' : ''}
       <a href="#/clave"><span class="ico">🔑</span>Cambiar mi contraseña</a>
       <a href="#/instalar"><span class="ico">📲</span>Instalar en el teléfono</a>
       <a href="#" id="salir"><span class="ico">🚪</span>Salir</a>
     </nav>
+    ${admin ? '' : '<p class="suave chico" style="margin-top:16px">Si va a limpiar el navegador, envíe primero lo que tenga a medias. Lo que ya envió no se pierde.</p>'}
     <p class="suave chico" style="text-align:center;margin-top:20px">Transportes San Miguel · versión ${VERSION}</p></div>`;
   el.querySelector('#salir').onclick = async e => {
     e.preventDefault();
     if (!await confirmar('¿Salir de la app en este teléfono?', { si: 'Salir' })) return;
     try { await api('salir'); } catch {}
-    sesion.borrar(); olvidar(); db.del('borrador_viaje');
+    sesion.borrar(); olvidar();
     location.hash = '#/'; location.reload();
   };
 }
