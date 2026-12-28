@@ -341,3 +341,15 @@ table.tabla { width: 100%; border-collapse: collapse; font-size: .92rem; }
 }
 #peso { margin-top: -6px; }
 .varios { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; max-height: 210px; overflow: auto; background: #0f1318; border: 1px solid var(--borde); border-radius: 11px; padding: 6px 12px; } .varios .check { grid-column: auto; }
+
+/* ===== Mantenimientos del administrador ===== */
+.grupo.titulo { grid-column: span 2; margin: 6px 0 -4px; }
+.lista-choferes { max-height: 38dvh; overflow: auto; }
+.item[aria-pressed] { background: var(--panel2); width: 100%; text-align: left; color: var(--texto); min-height: 54px; padding: 10px 14px; }
+.item[aria-pressed] .t, .item[aria-pressed] .s { display: block; }
+.tarifa { display: grid; grid-template-columns: 1fr 88px 116px; gap: 8px; align-items: center; margin-bottom: 8px; }
+.tarifa input { padding: 10px; text-align: right; } .tarifa input.sin { border-color: var(--amarillo); } .tarifa input.sin::placeholder { color: var(--amarillo); opacity: 1; }
+.tarifa input.cambio { border-color: var(--acento); }
+.guardar-abajo { position: sticky; bottom: calc(var(--barra) + var(--seguro-abajo) + 8px); margin-top: 14px; }
+@media (min-width: 900px) { .guardar-abajo { bottom: 10px; } }
+.cambio-dato { overflow-wrap: anywhere; } .cambio-dato s { color: var(--suave); }

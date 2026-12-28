@@ -11,6 +11,7 @@ import * as camiones from './ui_camiones.js';
 import * as mant from './ui_mant.js';
 import * as cobros from './ui_cobros.js';
 import * as mas from './ui_mas.js';
+import * as mantener from './ui_mantener.js';
 import * as chofer from './ui_chofer.js';
 
 // iPhone: bloquear el gesto de pellizcar para acercar (el resto lo hace el viewport)
@@ -38,7 +39,7 @@ const MENU_CHOFER = [
 const VISTAS_ADMIN = {
   tablero: tablero.render, revisar: revisar.render, viajes: viajes.render, camiones: camiones.render,
   camion: camiones.detalle, mant: mant.render, cobros: cobros.render, diesel: mas.diesel, mas: mas.render,
-  usuarios: mas.usuarios, clientes: mas.clientes, gastos: mas.gastos, clave: mas.clave, instalar: mas.instalar,
+  usuarios: mas.usuarios, clientes: mas.clientes, gastos: mas.gastos, tarifas: mantener.tarifas, historial: mantener.historial, clave: mas.clave, instalar: mas.instalar,
 };
 const VISTAS_CHOFER = {
   viaje: chofer.nuevoViaje, cargar: chofer.diesel, misviajes: chofer.misViajes, micamion: chofer.miCamion,
@@ -70,7 +71,7 @@ function armarMarco() {
 }
 
 function marcarMenu(vista) {
-  const grupo = { camion: 'camiones', usuarios: 'mas', clientes: 'mas', gastos: 'mas', clave: 'mas', instalar: 'mas' }[vista] || vista;
+  const grupo = { camion: 'camiones', usuarios: 'mas', clientes: 'mas', gastos: 'mas', tarifas: 'mas', historial: 'mas', clave: 'mas', instalar: 'mas' }[vista] || vista;
   document.querySelectorAll('[data-v]').forEach(a => a.classList.toggle('activo', a.dataset.v === grupo));
 }
 

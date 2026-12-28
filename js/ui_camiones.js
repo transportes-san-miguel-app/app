@@ -4,8 +4,9 @@ import { esc, colones, num, toast, formulario, hoy, inicioMes, mesNombre, opcion
 import { datosAdmin, olvidar } from './datos.js';
 import { barrasMeses } from './ui_tablero.js';
 import { bloqueAceite } from './ui_chofer.js';
+import { cambiarChofer } from './ui_mantener.js';
 
-export async function editarCamion(c = {}) {
+export async function editarCamion(c = {}, choferes = []) {
   const r = await formulario(c.id ? 'Editar camión' : 'Nuevo camión', [
     { k: 'nombre', label: 'Nombre (como lo conocen)', req: true, ph: 'Ej.: Kenworth Azul' },
     { k: 'placa', label: 'Placa', medio: true },
@@ -18,7 +19,8 @@ export async function editarCamion(c = {}) {
     { k: 'notas', label: 'Notas', tipo: 'textarea' },
     { k: 'activo', label: 'Activo (aparece para escoger)', tipo: 'check', def: true },
   ], { ...c, costo_km: Number(c.costo_km) || '', rendimiento_ref: Number(c.rendimiento_ref) || '' }, {
-    alGuardar: async datos => { const x = await api('camion_guardar', { ...datos, id: c.id }); olvidar(); toast('Camión guardado'); return x; },
+    alGuardar: async datos => { const x = await api('camion_guardar', { ...datos, id: c.id }); olvidar();
+      toast(c.activo && !datos.activo && choferes.length ? `Camión desactivado. Sin camión: ${choferes.join(', ')}` : 'Camión guardado'); return x; },
   });
   return r;
 }
@@ -37,12 +39,17 @@ export async function render(el) {
         aceite = `<div class="chico ${faltan <= 0 ? 'rojo' : faltan < 1000 ? 'amarillo' : 'suave'}">Aceite: ${faltan <= 0 ? 'ya toca cambio' : 'faltan ' + num(faltan) + ' km'}</div>`;
       }
       return `<div class="tarjeta click" data-id="${c.id}" style="${c.activo ? '' : 'opacity:.55'}">
-        <div class="fila entre"><b style="font-size:1.15rem">${esc(c.nombre)}</b>${c.activo ? '' : '<span class="badge b-pagado">Inactivo</span>'}</div>
+        <div class="fila entre"><b style="font-size:1.15rem">${esc(c.nombre)}</b>${c.activo ? `<span class="suave chico">${num(c.odometro)} km</span>` : '<span class="badge b-pagado">Inactivo</span>'}</div>
         <div class="suave chico">${esc([c.placa, c.marca, c.anio].filter(Boolean).join(' · ') || '—')}</div>
-        <div style="margin-top:8px">${num(c.odometro)} km</div>
-        <div class="suave chico">Chofer: ${esc(choferes.join(', ') || 'sin asignar')}</div>${aceite}</div>`;
+        ${aceite}
+        ${c.activo ? `<div class="fila entre sin-corte" style="margin-top:8px"><span>${choferes.length ? `👤 <b>${esc(choferes.join(', '))}</b>` : '<span class="amarillo">Sin chofer</span>'}</span>
+          <button class="btn chico" data-chofer="${c.id}">${choferes.length ? 'Cambiar' : 'Asignar'}</button></div>` : ''}</div>`;
     }).join('')}</div>`;
   el.querySelector('#nuevo').onclick = async () => { if (await editarCamion()) render(el); };
+  el.querySelectorAll('[data-chofer]').forEach(b => { b.onclick = async e => {
+    e.stopPropagation();
+    if (await cambiarChofer(d.camiones.find(c => c.id === +b.dataset.chofer), d)) render(el);
+  }; });
   el.querySelectorAll('[data-id]').forEach(c => c.onclick = () => { location.hash = '#/camion/' + c.dataset.id; });
 }
 
@@ -79,7 +86,7 @@ export async function detalle(el, params) {
         <div class="fila" style="margin-top:12px"><a class="btn chico" href="#/mant">🔧 Mantenimiento</a></div></div>
       </div>`;
     el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { modo = b.dataset.m; pintar(); });
-    el.querySelector('#editar').onclick = async () => { if (await editarCamion(c)) { location.hash = '#/camiones'; } };
+    el.querySelector('#editar').onclick = async () => { if (await editarCamion(c, choferes)) { location.hash = '#/camiones'; } };
   }
   await pintar();
 }

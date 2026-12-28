@@ -145,6 +145,7 @@ export function formulario(titulo, campos, valores = {}, { guardar = 'Guardar', 
       const v = valores[c.k] ?? c.def ?? '';
       const id = 'f_' + c.k;
       let ctrl;
+      if (c.tipo === 'titulo') return `<div class="grupo titulo">${esc(c.label)}</div>`;
       if (c.tipo === 'select') {
         ctrl = `<select id="${id}" name="${c.k}">${c.vacio !== false ? `<option value="">${esc(c.vacio || '—')}</option>` : ''}
           ${c.opciones.map(([val, txt]) => `<option value="${esc(val)}" ${String(val) === String(v) ? 'selected' : ''}>${esc(txt)}</option>`).join('')}</select>`;
@@ -174,6 +175,7 @@ export function formulario(titulo, campos, valores = {}, { guardar = 'Guardar', 
       e.preventDefault();
       const datos = {};
       for (const c of campos) {
+        if (c.tipo === 'titulo') continue;
         const el = form.elements[c.k];
         if (c.tipo === 'varios') datos[c.k] = [...form.querySelectorAll(`[name="${c.k}"]:checked`)].map(x => x.value);
         else if (c.tipo === 'check') datos[c.k] = el.checked;

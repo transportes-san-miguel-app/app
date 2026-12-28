@@ -5,6 +5,7 @@ import { datosAdmin, olvidar } from './datos.js';
 import { VERSION } from './config.js';
 import { filtroInicial } from './filtros.js';
 import { coincide } from './buscar.js';
+import { avisoLicencias, estadoLicencia, textoLicencia } from './ui_mantener.js';
 
 export async function render(el) {
   const admin = sesion.perfil.rol === 'admin';
@@ -19,7 +20,9 @@ export async function render(el) {
       <a href="#/diesel" class="solo-cel"><span class="ico">⛽</span>Diésel</a>
       <a href="#/usuarios"><span class="ico">👥</span>Choferes y usuarios</a>
       <a href="#/clientes"><span class="ico">🏗️</span>Listas de las boletas (clientes, rutas, materiales)</a>
-      <a href="#/gastos"><span class="ico">🧾</span>Otros gastos (salarios, peajes, seguros…)</a>` : ''}
+      <a href="#/tarifas"><span class="ico">🛣️</span>Km y tarifas</a>
+      <a href="#/gastos"><span class="ico">🧾</span>Otros gastos (salarios, peajes, seguros…)</a>${p.principal ? `
+      <a href="#/historial"><span class="ico">🕘</span>Historial de cambios</a>` : ''}` : ''}
       <a href="#/clave"><span class="ico">🔑</span>Cambiar mi contraseña</a>
       <a href="#/instalar"><span class="ico">📲</span>Instalar en el teléfono</a>
       <a href="#" id="salir"><span class="ico">🚪</span>Salir</a>
@@ -35,15 +38,22 @@ export async function render(el) {
 }
 
 // ===== Usuarios / choferes =====
+const TIPOS_LICENCIA = ['B1', 'B2', 'B3', 'B4', 'D', 'E', 'Otra'];
 export async function usuarios(el) {
   const d = await datosAdmin(true);
+  // Primero las licencias vencidas, luego las que están por vencer
+  const orden = u => !u.activo ? 3 : ({ vencida: 0, pronto: 1 }[estadoLicencia(u)] ?? 2);
+  const gente = d.usuarios.map((u, i) => [u, i]).sort((a, b) => orden(a[0]) - orden(b[0]) || a[1] - b[1]).map(x => x[0]);
+  const yo = sesion.perfil;
   el.innerHTML = `<a href="#/mas" class="suave" style="text-decoration:none">‹ Más</a>
     <div class="encabezado" style="margin-top:6px"><h1>Choferes y usuarios</h1><button class="btn primario chico" id="nuevo">+ Usuario</button></div>
     <p class="suave chico">Cada persona entra con su usuario y contraseña. Al crear a alguien o cambiarle la contraseña, la app le pedirá cambiarla al entrar.</p>
-    ${d.usuarios.map((u, i) => `<div class="item click" data-i="${i}" style="${u.activo ? '' : 'opacity:.55'}"><div>
+    ${avisoLicencias(d.usuarios)}
+    <div class="buscador"><span>🔍</span><input type="text" id="busca" autocomplete="off" aria-label="Buscar" placeholder="Buscar…"></div>
+    ${gente.map((u, i) => `<div class="item click" data-i="${i}" style="${u.activo ? '' : 'opacity:.55'}"><div>
       <div class="t">${esc(u.nombre)} <span class="suave chico">· ${esc(u.usuario)}</span></div>
-      <div class="s">${u.rol === 'admin' ? 'Administrador' : 'Chofer'}${u.camion ? ' · ' + esc(u.camion) : ''}${u.telefono ? ' · ' + esc(u.telefono) : ''}${u.licencia_vence ? ` · licencia vence ${fechaCorta(u.licencia_vence)}` : ''}</div>
-      ${u.licencia_vence && u.licencia_vence < hoy() ? '<div class="rojo chico">⚠ Licencia vencida</div>' : ''}</div>
+      <div class="s">${u.rol === 'admin' ? 'Administrador' : 'Chofer'}${u.camion ? ' · ' + esc(u.camion) : ''}${u.rol === 'chofer' && !u.camion ? ' · sin camión' : ''}${u.telefono ? ' · ' + esc(u.telefono) : ''}</div>
+      ${textoLicencia(u)}</div>
       <div>${u.activo ? '' : '<span class="badge b-pagado">Inactivo</span>'}${u.debe_cambiar ? ' <span class="badge b-por_revisar">Clave temporal</span>' : ''}</div></div>`).join('')}`;
   const editar = async u => {
     const r = await formulario(u.id ? 'Editar usuario' : 'Nuevo usuario', [
@@ -53,9 +63,13 @@ export async function usuarios(el) {
       { k: 'camion_id', label: 'Camión asignado', tipo: 'select', vacio: 'Ninguno (escoge al enviar)', opciones: opciones(d.camiones.filter(c => c.activo || c.id === u.camion_id)), medio: true },
       { k: 'telefono', label: 'Teléfono', medio: true },
       { k: 'cedula', label: 'Cédula', medio: true },
-      { k: 'licencia_vence', label: 'Licencia vence', tipo: 'date', medio: true },
+      { tipo: 'titulo', label: 'Licencia' },
+      { k: 'licencia_tipo', label: 'Tipo', tipo: 'select', opciones: TIPOS_LICENCIA.map(t => [t, t]), medio: true },
+      { k: 'licencia_vence', label: 'Vence', tipo: 'date', medio: true },
+      { tipo: 'titulo', label: 'Entrada a la app' },
       { k: 'clave', label: u.id ? 'Contraseña nueva (solo si la olvidó)' : 'Contraseña inicial', tipo: 'password', req: !u.id, ayuda: 'Mínimo 4 caracteres. Se le pedirá cambiarla al entrar.' },
       { k: 'activo', label: 'Activo (puede entrar)', tipo: 'check', def: true },
+      ...(yo.principal && u.id !== yo.id ? [{ k: 'principal', label: 'Ve el historial de cambios (solo administradores)', tipo: 'check', def: false }] : []),
     ], u, {
       alGuardar: async datos => {
         if (!u.id) datos.usuario = (datos.usuario || '').toLowerCase();
@@ -65,7 +79,10 @@ export async function usuarios(el) {
     if (r) usuarios(el);
   };
   el.querySelector('#nuevo').onclick = () => editar({ rol: 'chofer', activo: true });
-  el.querySelectorAll('[data-i]').forEach(x => x.onclick = () => editar(d.usuarios[+x.dataset.i]));
+  el.querySelectorAll('[data-i]').forEach(x => x.onclick = () => editar(gente[+x.dataset.i]));
+  el.querySelector('#busca').oninput = e => el.querySelectorAll('[data-i]').forEach(x => {
+    const u = gente[+x.dataset.i]; x.classList.toggle('oculto', !coincide([u.nombre, u.usuario, u.camion].filter(Boolean).join(' '), e.target.value.trim()));
+  });
 }
 
 // ===== Listas de las boletas: clientes, rutas, materiales y lugares de entrega =====
@@ -169,6 +186,7 @@ export async function diesel(el) {
     const x = r.diesel[+it.dataset.i];
     const prom = formulario('Carga de diésel', [
       { k: 'camion_id', label: 'Camión', tipo: 'select', opciones: opciones(d.camiones), req: true, medio: true },
+      { k: 'chofer_id', label: 'Chofer', tipo: 'select', opciones: opciones(d.usuarios.filter(u => u.rol === 'chofer' || u.id === x.chofer_id)), medio: true },
       { k: 'fecha', label: 'Fecha', tipo: 'date', req: true, medio: true },
       { k: 'litros', label: 'Litros', tipo: 'number', req: true, medio: true },
       { k: 'monto', label: 'Monto ₡', tipo: 'number', req: true, medio: true },
