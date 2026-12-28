@@ -78,12 +78,13 @@ export async function clientes(el) {
     clientes: { txt: 'Clientes', uno: 'Cliente', nota: 'Al chofer le salen los clientes activos que tengan al menos una ruta.',
       items: () => d.clientes.map(c => {
         const rutas = activos(d.rutas).filter(r => r.cliente_id === c.id).length, e = d.entregas.find(x => x.id === c.entrega_id);
-        return { x: c, t: c.nombre, s: [`Se entrega en: ${e ? e.nombre : 'donde el cliente'}`, c.telefono].filter(Boolean).join(' · '),
+        return { x: c, t: c.nombre, s: [`Se entrega en: ${e ? e.nombre : 'donde el cliente'}`, d.materiales.filter(m => (c.materiales || []).includes(m.id)).map(m => m.nombre).join(', '), c.telefono].filter(Boolean).join(' · '),
           alerta: c.activo && !rutas ? 'Sin ruta: no le sale al chofer' : '', marca: c.da_folio ? '<span class="badge b-aprobado">Da folio</span>' : '' };
       }),
       guardar: 'cliente_guardar', campos: c => [
         { k: 'nombre', label: 'Nombre', req: true, ayuda: c.id ? 'Si lo cambia, también cambia en los viajes viejos.' : '' }, { k: 'telefono', label: 'Teléfono' },
         { k: 'entrega_id', label: 'Se entrega en (lo normal)', tipo: 'select', vacio: 'Donde el cliente', opciones: opciones(d.entregas.filter(e => e.activo || e.id === c.entrega_id)) },
+        { k: 'materiales', label: 'Materiales que lleva', tipo: 'varios', ayuda: 'Le salen de primeros al chofer; los demás quedan abajo.', opciones: opciones(d.materiales.filter(m => m.activo || (c.materiales || []).includes(m.id))) },
         { k: 'notas', label: 'Notas', tipo: 'textarea' },
         { k: 'da_folio', label: 'Da boleta con folio (el chofer llena Boleta Cliente)', tipo: 'check', def: false },
         { k: 'activo', label: 'Activo', tipo: 'check', def: true }] },
@@ -95,10 +96,10 @@ export async function clientes(el) {
         { k: 'km', label: 'Km del viaje', tipo: 'number', req: true, medio: true },
         { k: 'tarifa', label: 'Tarifa por viaje ₡', tipo: 'number', medio: true },
         { k: 'activo', label: 'Activa', tipo: 'check', def: true }] },
-    materiales: { txt: 'Materiales', uno: 'Material', nota: 'Los marcados «Boleta Cliente» le salen de primero al chofer en esa boleta.',
-      items: () => d.materiales.map(m => ({ x: m, t: m.nombre, marca: m.boleta_cliente ? '<span class="badge b-aprobado">Boleta Cliente</span>' : '' })),
+    materiales: { txt: 'Materiales', uno: 'Material', nota: 'Cuáles lleva cada cliente se marca en Clientes.',
+      items: () => d.materiales.map(m => ({ x: m, t: m.nombre })),
       guardar: 'material_guardar', campos: () => [
-        { k: 'nombre', label: 'Material', req: true }, { k: 'boleta_cliente', label: 'Sale en Boleta Cliente', tipo: 'check', def: false },
+        { k: 'nombre', label: 'Material', req: true },
         { k: 'activo', label: 'Activo', tipo: 'check', def: true }] },
     entregas: { txt: 'Lugares de entrega', uno: 'Lugar', nota: 'Para cuando se entrega en un lugar con otro nombre que el del cliente.',
       items: () => d.entregas.map(e => ({ x: e, t: e.nombre })),

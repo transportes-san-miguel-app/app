@@ -340,3 +340,4 @@ table.tabla { width: 100%; border-collapse: collapse; font-size: .92rem; }
   .junta .botones-paso { margin-top: 4px; padding-top: 6px; } .junta .botones-paso .btn { min-height: 48px; padding: 8px 14px; }
 }
 #peso { margin-top: -6px; }
+.varios { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; max-height: 210px; overflow: auto; background: #0f1318; border: 1px solid var(--borde); border-radius: 11px; padding: 6px 12px; } .varios .check { grid-column: auto; }

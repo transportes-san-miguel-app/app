@@ -206,6 +206,9 @@ export async function nuevoViaje(el, params) {
             const rs = rutasDe(b.cliente_id), ultima = usados.find(u => u.cliente_id === b.cliente_id)?.ruta_id;
             b.ruta_id = rs.length === 1 ? rs[0].id : rs.find(x => x.id === ultima)?.id || null;
             b.entrega_id = (cat.entregas || []).some(e => e.id === cliente().entrega_id) ? cliente().entrega_id : null;
+            // Un material escogido para otro cliente no se arrastra si este no lo lleva (el leído del ticket sí se deja)
+            const suyos = cliente().materiales || [];
+            if (suyos.length && !suyos.includes(b.material_id) && b.material_id !== b.materialLeido) b.material_id = null;
           }
           guardar(); mover(1);
         } });
@@ -219,10 +222,10 @@ export async function nuevoViaje(el, params) {
     el.querySelectorAll('[data-ir]').forEach(x => x.onclick = () => ir(x.dataset.ir));
     el.querySelectorAll('[data-escoger]').forEach(x => x.onclick = async () => {
       const k = x.dataset.escoger, item = m => ({ id: m.id, txt: m.nombre, sub: m.placa });
-      const deBoleta = conBoletaCliente() ? cat.materiales.filter(m => m.boleta_cliente) : [];
+      const suyos = cat.materiales.filter(m => (cliente()?.materiales || []).includes(m.id));
       const listas = {
         camion_id: ['¿Cuál camión?', 'Buscar camión…', [{ items: cat.camiones.map(item) }]],
-        material_id: ['¿Qué material?', 'Buscar material…', [{ titulo: '', items: deBoleta.map(item) }, { titulo: deBoleta.length ? 'Otros' : '', items: cat.materiales.filter(m => !deBoleta.includes(m)).map(item) }]],
+        material_id: ['¿Qué material?', 'Buscar material…', [{ titulo: `Los de ${cliente()?.nombre || ''}`, items: suyos.map(item) }, { titulo: suyos.length ? 'Otros' : '', items: cat.materiales.filter(m => !suyos.includes(m)).map(item) }]],
         entrega_id: ['¿Dónde se entrega?', 'Buscar lugar…', [{ items: [{ id: 0, txt: cliente()?.nombre || 'Donde el cliente', sub: 'Donde el cliente' }, ...(cat.entregas || []).map(item)] }]],
       }[k];
       const id = await escoger(listas[0], { ph: listas[1], grupos: listas[2], valor: b[k] ?? (k === 'entrega_id' ? 0 : null) });

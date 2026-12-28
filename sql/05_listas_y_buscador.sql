@@ -17,14 +17,17 @@ begin
   end if;
   alter table public.clientes
     add column da_folio boolean not null default false,                                      -- da boleta con folio y peso
+    add column materiales bigint[] not null default '{}',                                    -- los que lleva: le salen de primeros al chofer
     add column entrega_id bigint references public.entregas(id) on delete set null;          -- dónde se entrega (vacío = en el cliente)
-  alter table public.materiales add column boleta_cliente boolean not null default false;    -- sale de primero en Boleta Cliente
   alter table public.viajes add column entrega_id bigint references public.entregas(id) on delete set null;
 
   insert into public.entregas(nombre) values ('Planta Fortaleza') on conflict (nombre) do nothing;
   update public.clientes set da_folio = true where lower(nombre) in ('fortaleza', 'cempro');
   update public.clientes set entrega_id = (select id from public.entregas where nombre = 'Planta Fortaleza') where lower(nombre) = 'fortaleza';
-  update public.materiales set boleta_cliente = true where lower(nombre) in ('caliza', 'puzolana');
+  update public.clientes set materiales = array(select id from public.materiales where lower(nombre) in ('caliza', 'puzolana') order by nombre)
+    where lower(nombre) = 'fortaleza';
+  update public.clientes set materiales = array(select id from public.materiales where lower(nombre) in ('polvo', 'arena', 'quinta', 'cuarta') order by nombre)
+    where lower(nombre) = 'cempro';
 end $$;
 
 -- Lista de textos que manda la app (vacía = sin filtro)
@@ -86,9 +89,9 @@ begin
     return jsonb_build_object('ok', true,
       'camiones', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'nombre', c.nombre, 'placa', c.placa) order by c.nombre)
           from public.camiones c where c.activo and (v_u.rol = 'admin' or v_u.camion_id is null or c.id = v_u.camion_id)), '[]'),
-      'clientes', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'nombre', c.nombre, 'da_folio', c.da_folio, 'entrega_id', c.entrega_id) order by c.nombre)
+      'clientes', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'nombre', c.nombre, 'da_folio', c.da_folio, 'entrega_id', c.entrega_id, 'materiales', c.materiales) order by c.nombre)
           from public.clientes c where c.activo), '[]'),
-      'materiales', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'nombre', m.nombre, 'boleta_cliente', m.boleta_cliente) order by m.nombre)
+      'materiales', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'nombre', m.nombre) order by m.nombre)
           from public.materiales m where m.activo), '[]'),
       'rutas', coalesce((select jsonb_agg(jsonb_build_object('id', ru.id, 'origen', ru.origen, 'cliente_id', ru.cliente_id,
               'cliente', cl.nombre, 'km', ru.km) || case when v_u.rol = 'admin' then jsonb_build_object('tarifa', ru.tarifa) else '{}'::jsonb end
@@ -321,12 +324,13 @@ begin
       return jsonb_build_object('ok', false, 'error', 'Ese cliente ya existe.');
     end if;
     if v_id is null then
-      insert into public.clientes(nombre, telefono, notas, activo, da_folio, entrega_id)
+      insert into public.clientes(nombre, telefono, notas, activo, da_folio, entrega_id, materiales)
       values (public._t(p, 'nombre'), public._t(p, 'telefono'), public._t(p, 'notas'), public._b(p, 'activo', true),
-              public._b(p, 'da_folio', false), public._n(p, 'entrega_id')::bigint) returning id into v_id;
+              public._b(p, 'da_folio', false), public._n(p, 'entrega_id')::bigint, coalesce(public._lista(p, 'materiales')::bigint[], '{}')) returning id into v_id;
     else
       update public.clientes set nombre = public._t(p, 'nombre'), telefono = public._t(p, 'telefono'), notas = public._t(p, 'notas'),
         activo = public._b(p, 'activo', true), da_folio = public._b(p, 'da_folio', da_folio),
+        materiales = case when p ? 'materiales' then coalesce(public._lista(p, 'materiales')::bigint[], '{}') else materiales end,
         entrega_id = case when p ? 'entrega_id' then public._n(p, 'entrega_id')::bigint else entrega_id end where id = v_id;
     end if;
     return jsonb_build_object('ok', true, 'id', v_id);
@@ -338,11 +342,9 @@ begin
       return jsonb_build_object('ok', false, 'error', 'Ese material ya existe.');
     end if;
     if v_id is null then
-      insert into public.materiales(nombre, activo, boleta_cliente)
-      values (public._t(p, 'nombre'), public._b(p, 'activo', true), public._b(p, 'boleta_cliente', false)) returning id into v_id;
+      insert into public.materiales(nombre, activo) values (public._t(p, 'nombre'), public._b(p, 'activo', true)) returning id into v_id;
     else
-      update public.materiales set nombre = public._t(p, 'nombre'), activo = public._b(p, 'activo', true),
-        boleta_cliente = public._b(p, 'boleta_cliente', boleta_cliente) where id = v_id;
+      update public.materiales set nombre = public._t(p, 'nombre'), activo = public._b(p, 'activo', true) where id = v_id;
     end if;
     return jsonb_build_object('ok', true, 'id', v_id);
 
