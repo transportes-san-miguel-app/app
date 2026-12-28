@@ -1,17 +1,21 @@
 // Entrada con usuario y contraseña propios (como en Cajuelas):
 // al escribir el nombre aparecen solo las coincidencias; se escoge y queda fijo.
 import { rpc, api, sesion } from './api.js';
-import { $, esc, db, toast } from './util.js';
+import { $, esc, db, toast, borrador } from './util.js';
 import { VERSION } from './config.js';
+import { anotarActividad, ponerMinutos } from './cierre.js';
+import { olvidar } from './datos.js';
 
-export function pantallaEntrada(listo) {
-  let elegido = db.get('ultimo_usuario'); // {usuario, nombre}
+export function pantallaEntrada(listo, cerrada = false) {
+  const anterior = db.get('ultimo_usuario'); // {usuario, nombre, id}
+  let elegido = anterior;
   const app = $('#app');
 
   function pintar() {
     app.innerHTML = `<div class="pantalla-entrada"><div class="caja-entrada">
       <img class="logo" src="icons/logo_claro.png" alt="San Miguel">
       <h1>TRANSPORTES</h1>
+      ${cerrada ? `<div class="aviso-banda">🔒 Se cerró por seguridad.${elegido?.id && borrador.hayDe(elegido.id) ? ' Lo que llevaba a medias está guardado.' : ''}</div>` : ''}
       <form id="f-entrar" class="tarjeta" autocomplete="off" novalidate>
         <div class="campo" style="margin-bottom:14px"><span>Usuario</span>
           ${elegido
@@ -66,9 +70,14 @@ export function pantallaEntrada(listo) {
       try {
         const r = await rpc('login', { p_usuario: elegido.usuario, p_clave: clave });
         if (!r.ok) throw new Error(r.error);
-        db.set('ultimo_usuario', elegido);
+        const mismo = anterior?.usuario === r.perfil.usuario;
+        if (!mismo) { olvidar(); db.del('catalogos'); }
+        db.set('ultimo_usuario', { usuario: r.perfil.usuario, nombre: r.perfil.nombre, id: r.perfil.id });
+        ponerMinutos(r.cierre_min); anotarActividad(true);
         sesion.guardar(r.token, r.perfil);
-        location.hash = '#/';
+        // Pide al teléfono no borrar lo guardado cuando le falte espacio
+        navigator.storage?.persist?.().catch(() => {});
+        if (!(cerrada && mismo)) location.hash = '#/'; // si se cerró sola, sigue en la misma pantalla
         listo();
       } catch (err) {
         toast(err.message, 'error');

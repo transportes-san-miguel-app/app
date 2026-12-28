@@ -1,6 +1,7 @@
 -- Transportes San Miguel · 07 · Mantenimientos del administrador (versión 1.4.0)
 -- AGREGA: tipo de licencia, administrador principal, historial de cambios, cambio de chofer por camión y km/tarifas en lista.
 -- No borra nada ni toca viajes, diésel ni montos. Solo marca como «principal» al administrador más antiguo (1 fila).
+-- Correr después del 06: trae la función api completa, con lo del ingreso seguro incluido.
 -- La versión anterior de la app sigue funcionando después de correr esto. Se puede correr más de una vez.
 
 alter table public.usuarios add column if not exists licencia_tipo text;
@@ -178,7 +179,7 @@ declare
 begin
   -- Sesión
   select u.* into v_u from public.sesiones s join public.usuarios u on u.id = s.usuario_id
-    where s.token = p_token and u.activo and s.ultimo > now() - interval '60 days';
+    where s.token = p_token and u.activo and s.ultimo > now() - interval '12 hours';
   if v_u.id is null then
     return jsonb_build_object('ok', false, 'error', 'Su sesión terminó. Vuelva a entrar.', 'sesion', false);
   end if;
@@ -188,7 +189,7 @@ begin
 
   -- ----- Para todos -----
   if a = 'yo' then
-    return jsonb_build_object('ok', true, 'perfil', public._perfil(v_u));
+    return jsonb_build_object('ok', true, 'perfil', public._perfil(v_u), 'cierre_min', public._cierre_min());
 
   elsif a = 'salir' then
     delete from public.sesiones where token = p_token;
@@ -214,7 +215,15 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Primero cambie su contraseña.', 'cambiar', true);
   end if;
 
-  if a = 'catalogos' then
+  if a = 'seguridad_guardar' then
+    if v_u.rol <> 'admin' then return jsonb_build_object('ok', false, 'error', 'Solo el administrador puede hacer esto.'); end if;
+    if coalesce(public._n(p, 'cierre_min'), 0) not in (5, 10, 15, 30) then
+      return jsonb_build_object('ok', false, 'error', 'Escoja los minutos.');
+    end if;
+    update public.ajustes set cierre_min = public._n(p, 'cierre_min')::int where id = 1;
+    return jsonb_build_object('ok', true, 'cierre_min', public._cierre_min());
+
+  elsif a = 'catalogos' then
     -- Lo que necesita la app para escoger (sin precios para choferes)
     return jsonb_build_object('ok', true, 'perfil', public._perfil(v_u),
       'camiones', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'nombre', c.nombre, 'placa', c.placa) order by c.nombre)

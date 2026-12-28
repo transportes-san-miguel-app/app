@@ -1,6 +1,6 @@
 // Pantallas del chofer: nuevo viaje paso a paso, diésel, mis viajes y mi camión. Sin precios.
 import { api, sesion } from './api.js';
-import { esc, db, toast, num, fechaCorta, badge, abrirFoto, fotoParaEnviar, traerFoto, verFoto, leerNumero, confirmar, toneladas, avisoDiesel, hoy, soloNumeros } from './util.js';
+import { esc, borrador, toast, num, fechaCorta, badge, abrirFoto, fotoParaEnviar, traerFoto, verFoto, leerNumero, confirmar, toneladas, avisoDiesel, hoy, soloNumeros } from './util.js';
 import { catalogos } from './datos.js';
 import { leerFoto, prepararLector, sePuedeLeer, yaDescargado, PESO_MB } from './lector.js';
 import { listaBuscable, escoger } from './buscar.js';
@@ -13,13 +13,16 @@ const horaAhora = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Co
 
 const entradaFoto = (id, camara, varias = false) => `<input type="file" accept="image/*" ${camara ? 'capture="environment"' : ''} ${varias ? 'multiple' : ''} id="${id}" hidden>`;
 
+// Banda para seguir con lo que quedó a medias (o botarlo)
+const bandaBorrador = que => `<div class="aviso-banda bien fila entre">✓ Recuperamos su ${que} a medias<button type="button" class="btn chico" id="botar">Empezar de cero</button></div>`;
+
 // ===== Nuevo viaje =====
 export async function nuevoViaje(el, params) {
   const cat = await catalogos();
   const p = sesion.perfil;
   const fijo = p.camion_id && cat.camiones.find(c => c.id === p.camion_id);
   const unSolo = cat.camiones.length === 1 ? cat.camiones[0] : null;
-  let b = { ...vacio(), ...(db.get('borrador_viaje') || {}) };
+  let b = { ...vacio(), ...(borrador.leer('viaje') || {}) };
   if (!Array.isArray(b.fotos)) b.fotos = [];
   delete b.foto;
   b.hora = leerHora(b.hora) || ''; // borradores de la versión anterior
@@ -33,7 +36,10 @@ export async function nuevoViaje(el, params) {
       guia: v.guia || '', folio: v.folio || '', num_viaje: v.num_viaje || '', hora: v.hora || '', horaAuto: false, fecha: v.fecha, entrega_id: v.entrega_id, toneladas: toneladas(v.toneladas),
       placa_ticket: v.placa_ticket, fecha_ticket: v.fecha_ticket };
     (v.leidos || '').split(',').filter(Boolean).forEach(k => { b.leido[k] = b[k]; });
+    const c = borrador.leer('corregir');
+    if (c?.id === v.id) b = { ...b, ...c, nota: b.nota, previas: b.previas };
   } else if (b.id) b = vacio();
+  let recuperado = !!b.paso;
 
   if (fijo || unSolo) b.camion_id = (fijo || unSolo).id;
   const ruta = () => cat.rutas.find(r => r.id === b.ruta_id);
@@ -50,9 +56,10 @@ export async function nuevoViaje(el, params) {
   const pasos = () => ['modo', ...(b.modo === 'mano' || b.modo === 'previas' ? [] : ['fotos']), 'cliente', ...(rutasDe(b.cliente_id).length > 1 ? ['sale'] : []),
     ...(conBoletaCliente() ? ['boleta'] : []), 'interna'];
   let paso = 0, turno = 0, intento = false; // turno: cancela una lectura si el chofer se devuelve · intento: ya quiso seguir, se marca en rojo lo que falta
-  const guardar = () => { if (!b.id) { try { db.set('borrador_viaje', b); } catch { /* fotos muy grandes: se sigue sin borrador */ } } };
+  const caja = b.id ? 'corregir' : 'viaje';
+  const guardar = () => { if (el.isConnected && b.modo) borrador.guardar(caja, b); };
   const ir = nombre => { paso = Math.max(0, pasos().indexOf(nombre)); intento = false; pintar(); window.scrollTo(0, 0); };
-  const mover = n => ir(pasos()[paso + n]);
+  const mover = n => { recuperado = false; ir(pasos()[paso + n]); };
 
   const camion = () => cat.camiones.find(c => c.id === b.camion_id);
   const placaDistinta = () => b.placa_ticket && soloNumeros(camion()?.placa) && b.placa_ticket !== soloNumeros(camion().placa);
@@ -147,12 +154,14 @@ export async function nuevoViaje(el, params) {
 
   function pintar() {
     const ps = pasos(), actual = ps[paso];
+    b.paso = actual; guardar();
     // «De dónde sale» es parte del paso del cliente: no suma en la cuenta
     const cuenta = ps.filter(x => x !== 'sale'), va = cuenta.indexOf(actual === 'sale' ? 'cliente' : actual);
     if (actual === 'interna' && b.horaAuto) { b.hora = horaAhora(); guardar(); }
     el.innerHTML = `<div class="chofer-max ${actual === 'interna' ? 'junta' : ''}">
       ${b.id ? `<div class="aviso-banda">Corrigiendo viaje devuelto${b.nota ? ': ' + esc(b.nota) : ''}</div>` : ''}
       <div class="fila entre"><span class="suave">${b.id ? 'Corregir viaje' : 'Nuevo viaje'}${actual === 'sale' ? ' · ' + esc(cliente().nombre) : actual === 'interna' ? ' · ' + fechaCorta(b.fecha || hoy()) : ''}</span><span class="suave">Paso ${va + 1} de ${cuenta.length}</span></div>
+      ${recuperado ? bandaBorrador(b.id ? 'corrección' : 'viaje') : ''}
       <div class="pasos">${cuenta.map((_, i) => `<i class="${i <= va ? 'hecho' : ''}"></i>`).join('')}</div>
       ${vistas[actual]()}
       ${actual === 'modo' && !b.id ? '' : `<div class="botones-paso">
@@ -166,6 +175,10 @@ export async function nuevoViaje(el, params) {
 
   function conectar(actual) {
     const q = s => el.querySelector(s);
+    if (q('#botar')) q('#botar').onclick = async () => {
+      if (!await confirmar('¿Borrar lo que llevaba y empezar de cero?', { si: 'Empezar de cero', peligro: true })) return;
+      borrador.borrar(caja); nuevoViaje(el, params);
+    };
     ['#camara', '#galeria'].forEach(s => { const i = q(s); if (i) i.onchange = async e => {
       if (!e.target.files.length) return;
       const archivos = [...e.target.files];
@@ -316,7 +329,7 @@ export async function nuevoViaje(el, params) {
         guia: b.guia, folio: con ? b.folio : null, num_viaje: b.num_viaje, hora: leerHora(b.hora), toneladas: con ? aToneladas(b.toneladas) : null,
         placa_ticket: b.placa_ticket, fecha_ticket: b.fecha_ticket, leidos: Object.keys(b.leido).filter(sinCambio).join(','),
       });
-      db.del('borrador_viaje');
+      borrador.borrar(caja);
       el.innerHTML = `<div class="chofer-max" style="text-align:center;padding-top:40px">
         <div style="font-size:4rem">✅</div><div class="pregunta">¡Viaje enviado!</div>
         <p class="suave">Quedó “Por revisar”. El administrador lo va a revisar.</p>
@@ -328,6 +341,7 @@ export async function nuevoViaje(el, params) {
       btn.disabled = false; btn.textContent = b.id ? 'Reenviar viaje' : 'Enviar viaje';
     }
   }
+  if (recuperado) paso = Math.max(0, pasos().indexOf(b.paso));
   pintar();
 }
 
@@ -338,6 +352,11 @@ export async function diesel(el) {
   const fijo = p.camion_id && cat.camiones.find(c => c.id === p.camion_id);
   const fotos = { factura: null, odo: null };
   const datos = { camion_id: fijo?.id || (cat.camiones.length === 1 ? cat.camiones[0].id : ''), litros: '', precio_litro: '', monto: '', odometro: '', estacion: '' };
+  const previo = borrador.leer('diesel');
+  let recuperado = !!previo;
+  if (previo) { Object.assign(fotos, previo.fotos); Object.assign(datos, previo.datos); }
+  if (fijo) datos.camion_id = fijo.id;
+  const guardar = () => { if (el.isConnected) borrador.guardar('diesel', { fotos, datos }); };
   const zona = (k, titulo) => `<div class="grupo">${titulo}</div>
     ${fotos[k] ? `<div class="foto-lista"><img src="${esc(fotos[k])}" alt="${titulo}" data-ver="${k}"></div>` : ''}
     <div class="dos-botones"><label class="btn grande">${entradaFoto('cam-' + k, true)}📷 ${fotos[k] ? 'Tomar otra' : 'Cámara'}</label>
@@ -347,6 +366,7 @@ export async function diesel(el) {
   function pintar() {
     el.innerHTML = `<div class="chofer-max">
       <div class="pregunta">Carga de diésel</div>
+      ${recuperado ? bandaBorrador('carga') : ''}
       ${zona('factura', 'Foto de la factura')}${zona('odo', 'Foto del odómetro')}
       <div class="campos juntos" style="margin-top:16px">
         ${fijo ? `<div class="campo"><span>Camión</span><div class="entrada" style="display:flex;align-items:center">${esc(fijo.nombre)}${fijo.placa ? ' · ' + esc(fijo.placa) : ''}</div></div>`
@@ -362,12 +382,17 @@ export async function diesel(el) {
       <p class="suave chico" style="text-align:center">Quedará “Por revisar”.</p></div>`;
     const cuenta = () => avisoDiesel(leerNumero(datos.litros), leerNumero(datos.precio_litro), leerNumero(datos.monto));
     const revisar = () => { const a = cuenta(), c = el.querySelector('#aviso'); c.textContent = a + (a ? ' Revise.' : ''); c.classList.toggle('oculto', !a); };
-    el.querySelectorAll('[data-c]').forEach(c => { c.oninput = c.onchange = () => { datos[c.dataset.c] = c.value; revisar(); }; });
+    el.querySelectorAll('[data-c]').forEach(c => { c.oninput = c.onchange = () => { datos[c.dataset.c] = c.value; guardar(); revisar(); }; });
     revisar();
+    const botar = el.querySelector('#botar');
+    if (botar) botar.onclick = async () => {
+      if (!await confirmar('¿Borrar lo que llevaba y empezar de cero?', { si: 'Empezar de cero', peligro: true })) return;
+      borrador.borrar('diesel'); diesel(el);
+    };
     el.querySelectorAll('[data-ver]').forEach(x => x.onclick = () => verFoto(fotos[x.dataset.ver]));
     for (const k of ['factura', 'odo']) for (const s of ['cam-', 'gal-']) el.querySelector('#' + s + k).onchange = async e => {
       if (!e.target.files[0]) return;
-      try { fotos[k] = fotoParaEnviar(await abrirFoto(e.target.files[0])); } catch (err) { toast(err.message, 'error'); }
+      try { fotos[k] = fotoParaEnviar(await abrirFoto(e.target.files[0])); guardar(); } catch (err) { toast(err.message, 'error'); }
       pintar();
     };
     el.querySelector('#enviar').onclick = async e => {
@@ -380,6 +405,7 @@ export async function diesel(el) {
       try {
         await api('diesel_nuevo', { camion_id: datos.camion_id, litros, monto, precio_litro: precio, estacion: datos.estacion,
           odometro: leerNumero(datos.odometro), foto: fotos.factura || fotos.odo, foto2: fotos.factura ? fotos.odo : null });
+        borrador.borrar('diesel');
         el.innerHTML = `<div class="chofer-max" style="text-align:center;padding-top:40px"><div style="font-size:4rem">⛽</div>
           <div class="pregunta">¡Carga enviada!</div><p class="suave">Quedó “Por revisar”.</p>
           <a class="btn primario grande" href="#/viaje" style="margin-top:16px">Volver</a></div>`;

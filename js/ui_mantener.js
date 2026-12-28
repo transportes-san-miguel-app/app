@@ -1,6 +1,6 @@
 // Mantenimientos del administrador: chofer de cada camión, avisos de licencia, km y tarifas en lista, historial.
 import { api, sesion } from './api.js';
-import { esc, num, colones, fechaCorta, hoy, leerNumero, modal, toast, horaBonita, toneladas, ESTADOS } from './util.js';
+import { esc, num, colones, fechaCorta, hoy, leerNumero, modal, toast, horaBonita, toneladas, borrador, ESTADOS } from './util.js';
 import { datosAdmin, olvidar } from './datos.js';
 import { coincide } from './buscar.js';
 
@@ -78,7 +78,7 @@ export async function tarifas(el) {
   const d = await datosAdmin(true);
   const activos = new Set(d.clientes.filter(c => c.activo).map(c => c.id));
   const rutas = d.rutas.filter(r => r.activo && activos.has(r.cliente_id));
-  const cambios = new Map(); // id → { km, tarifa } como se escribió
+  const cambios = new Map(borrador.leer('tarifas') || []); // id → { km, tarifa } como se escribió; lo que no se guardó sigue aquí al volver
   const valor = (r, k) => cambios.get(r.id)?.[k] ?? (Number(r[k]) ? num(r[k], 2) : '');
   const distinto = (r, k) => { const t = cambios.get(r.id)?.[k]; return t !== undefined && (t.trim() ? leerNumero(t) : 0) !== Number(r[k]); };
   const cambiadas = () => rutas.filter(r => distinto(r, 'km') || distinto(r, 'tarifa'));
@@ -106,7 +106,7 @@ export async function tarifas(el) {
     caja.querySelectorAll('input').forEach(i => {
       const r = rutas.find(x => x.id === +i.dataset.r);
       marcar(i, r);
-      i.oninput = () => { cambios.set(r.id, { ...cambios.get(r.id), [i.dataset.k]: i.value }); marcar(i, r); };
+      i.oninput = () => { cambios.set(r.id, { ...cambios.get(r.id), [i.dataset.k]: i.value }); borrador.guardar('tarifas', [...cambios]); marcar(i, r); };
     });
   }
   el.querySelector('#busca').oninput = pintar;
@@ -124,7 +124,7 @@ export async function tarifas(el) {
     boton.disabled = true;
     try {
       const x = await api('rutas_guardar', { rutas: envio });
-      olvidar(); toast(x.n === 1 ? '1 ruta guardada' : `${x.n} rutas guardadas`); await tarifas(el);
+      borrador.borrar('tarifas'); olvidar(); toast(x.n === 1 ? '1 ruta guardada' : `${x.n} rutas guardadas`); await tarifas(el);
     } catch (e) { toast(e.message, 'error'); boton.disabled = false; }
   };
   pintar();

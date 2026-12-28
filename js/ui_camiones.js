@@ -39,7 +39,7 @@ export async function render(el) {
         aceite = `<div class="chico ${faltan <= 0 ? 'rojo' : faltan < 1000 ? 'amarillo' : 'suave'}">Aceite: ${faltan <= 0 ? 'ya toca cambio' : 'faltan ' + num(faltan) + ' km'}</div>`;
       }
       return `<div class="tarjeta click" data-id="${c.id}" style="${c.activo ? '' : 'opacity:.55'}">
-        <div class="fila entre"><b style="font-size:1.15rem">${esc(c.nombre)}</b>${c.activo ? `<span class="suave chico">${num(c.odometro)} km</span>` : '<span class="badge b-pagado">Inactivo</span>'}</div>
+        <div class="fila entre sin-corte"><b style="font-size:1.15rem">${esc(c.nombre)}</b>${c.activo ? `<span class="suave chico" style="white-space:nowrap">${num(c.odometro)} km</span>` : '<span class="badge b-pagado">Inactivo</span>'}</div>
         <div class="suave chico">${esc([c.placa, c.marca, c.anio].filter(Boolean).join(' · ') || '—')}</div>
         ${aceite}
         ${c.activo ? `<div class="fila entre sin-corte" style="margin-top:8px"><span>${choferes.length ? `👤 <b>${esc(choferes.join(', '))}</b>` : '<span class="amarillo">Sin chofer</span>'}</span>
