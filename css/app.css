@@ -355,8 +355,15 @@ table.tabla { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .tarifa { display: grid; grid-template-columns: 1fr 88px 116px; gap: 8px; align-items: center; margin-bottom: 8px; }
 .tarifa input { padding: 10px; text-align: right; } .tarifa input.sin { border-color: var(--amarillo); } .tarifa input.sin::placeholder { color: var(--amarillo); opacity: 1; }
 .tarifa input.cambio { border-color: var(--acento); }
-.guardar-abajo { position: sticky; bottom: calc(var(--barra) + var(--seguro-abajo) + 8px); margin-top: 14px; }
-@media (min-width: 900px) { .guardar-abajo { bottom: 10px; } }
+.guardar-abajo { margin-top: 14px; }
+#fotos-viaje { margin-bottom: 16px; } #fotos-viaje .grupo { margin-top: 4px; } #fotos-viaje .grupo span { font-weight: 400; }
+.fotos-viaje { display: flex; gap: 12px; align-items: center; } .fotos-viaje .btn { flex: 1; padding-left: 8px; padding-right: 8px; white-space: nowrap; }
+.fotos-viaje + .btn, #fotos-viaje .aviso-banda { margin: 12px 0 0; } .btn.apagado { opacity: .5; }
+.mini { position: relative; flex: none; }
+.mini-foto { width: 92px; height: 72px; padding: 0; border: 1px solid var(--borde); border-radius: 10px; background: #0f1318; overflow: hidden; cursor: pointer; font-size: 1.4rem; }
+.mini-foto img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.mini-quitar { position: absolute; top: -10px; right: -10px; width: 32px; height: 32px; padding: 0; border: 2px solid var(--panel); border-radius: 50%; background: var(--rojo); color: #200; font-size: 1.1rem; font-weight: 800; line-height: 1; cursor: pointer; }
+.aviso-lector { margin: 6px 0 0; text-align: center; }
 .cambio-dato { overflow-wrap: anywhere; } .cambio-dato s { color: var(--suave); }
 .rejilla > .tarjeta { margin-top: 0; }
 
