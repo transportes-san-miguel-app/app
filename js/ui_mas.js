@@ -4,6 +4,7 @@ import { esc, colones, num, fechaCorta, badge, toast, formulario, confirmar, hoy
 import { datosAdmin, olvidar } from './datos.js';
 import { VERSION } from './config.js';
 import { filtroInicial } from './filtros.js';
+import { coincide } from './buscar.js';
 
 export async function render(el) {
   const admin = sesion.perfil.rol === 'admin';
@@ -17,7 +18,7 @@ export async function render(el) {
       <a href="#/cobros" class="solo-cel"><span class="ico">💵</span>Cobros</a>
       <a href="#/diesel" class="solo-cel"><span class="ico">⛽</span>Diésel</a>
       <a href="#/usuarios"><span class="ico">👥</span>Choferes y usuarios</a>
-      <a href="#/clientes"><span class="ico">🏗️</span>Clientes, rutas y materiales</a>
+      <a href="#/clientes"><span class="ico">🏗️</span>Listas de las boletas (clientes, rutas, materiales)</a>
       <a href="#/gastos"><span class="ico">🧾</span>Otros gastos (salarios, peajes, seguros…)</a>` : ''}
       <a href="#/clave"><span class="ico">🔑</span>Cambiar mi contraseña</a>
       <a href="#/instalar"><span class="ico">📲</span>Instalar en el teléfono</a>
@@ -67,53 +68,73 @@ export async function usuarios(el) {
   el.querySelectorAll('[data-i]').forEach(x => x.onclick = () => editar(d.usuarios[+x.dataset.i]));
 }
 
-// ===== Clientes, rutas y materiales =====
+// ===== Listas de las boletas: clientes, rutas, materiales y lugares de entrega =====
+let pestana = 'clientes';
 export async function clientes(el) {
-  const d = await datosAdmin(true);
-  el.innerHTML = `<a href="#/mas" class="suave" style="text-decoration:none">‹ Más</a>
-    <h1 style="margin-top:6px">Clientes, rutas y materiales</h1>
-    <div class="columnas">
-      <div>
-        <div class="encabezado"><h2>Rutas y km</h2><button class="btn primario chico" id="n-ruta" ${d.clientes.length ? '' : 'disabled'}>+ Ruta</button></div>
-        <p class="suave chico">Cada ruta es: de dónde sale → a cuál cliente, con sus km y la tarifa sugerida. Los choferes escogen el cliente de esta lista y los km se calculan solos.</p>
-        ${!d.rutas.length ? '<div class="tarjeta"><div class="vacio">Primero agregue un cliente y después sus rutas.</div></div>' : d.rutas.map((r, i) => `
-          <div class="item click" data-ruta="${i}" style="${r.activo ? '' : 'opacity:.55'}"><div><div class="t">${esc(r.origen)} → ${esc(r.cliente)}</div>
-          <div class="s">${num(r.km)} km · tarifa ${colones(r.tarifa)}</div></div>${r.activo ? '' : '<span class="badge b-pagado">Inactiva</span>'}</div>`).join('')}
-      </div>
-      <div>
-        <div class="encabezado"><h2>Clientes</h2><button class="btn primario chico" id="n-cli">+ Cliente</button></div>
-        ${d.clientes.map((c, i) => `<div class="item click" data-cli="${i}" style="${c.activo ? '' : 'opacity:.55'}"><div><div class="t">${esc(c.nombre)}</div>${c.telefono ? `<div class="s">${esc(c.telefono)}</div>` : ''}</div></div>`).join('') || '<p class="suave">Sin clientes.</p>'}
-        <div class="encabezado" style="margin-top:18px"><h2>Materiales</h2><button class="btn primario chico" id="n-mat">+ Material</button></div>
-        <div class="fila">${d.materiales.map((m, i) => `<span class="chip" data-mat="${i}" style="${m.activo ? '' : 'opacity:.55'}">${esc(m.nombre)}</span>`).join('')}</div>
-      </div>
-    </div>`;
-  const recargar = () => clientes(el);
-  const ruta = async (r = {}) => {
-    if (await formulario(r.id ? 'Editar ruta' : 'Nueva ruta', [
-      { k: 'origen', label: 'Sale de', req: true, ph: 'Ej.: Cartago', medio: true },
-      { k: 'cliente_id', label: 'Cliente', tipo: 'select', opciones: opciones(d.clientes), req: true, medio: true },
-      { k: 'km', label: 'Km del viaje', tipo: 'number', req: true, medio: true },
-      { k: 'tarifa', label: 'Tarifa por viaje ₡', tipo: 'number', medio: true },
-      { k: 'activo', label: 'Activa', tipo: 'check', def: true },
-    ], r, { alGuardar: async x => { await api('ruta_guardar', { ...x, id: r.id }); olvidar(); toast('Ruta guardada'); } })) recargar();
+  let d = await datosAdmin(true);
+  const activos = l => l.filter(x => x.activo);
+  const inactivo = '<span class="badge b-pagado">Inactivo</span>';
+  const LISTAS = {
+    clientes: { txt: 'Clientes', uno: 'Cliente', nota: 'Al chofer le salen los clientes activos que tengan al menos una ruta.',
+      items: () => d.clientes.map(c => {
+        const rutas = activos(d.rutas).filter(r => r.cliente_id === c.id).length, e = d.entregas.find(x => x.id === c.entrega_id);
+        return { x: c, t: c.nombre, s: [`Se entrega en: ${e ? e.nombre : 'donde el cliente'}`, d.materiales.filter(m => (c.materiales || []).includes(m.id)).map(m => m.nombre).join(', '), c.telefono].filter(Boolean).join(' · '),
+          alerta: c.activo && !rutas ? 'Sin ruta: no le sale al chofer' : '', marca: c.da_folio ? '<span class="badge b-aprobado">Da folio</span>' : '' };
+      }),
+      guardar: 'cliente_guardar', campos: c => [
+        { k: 'nombre', label: 'Nombre', req: true, ayuda: c.id ? 'Si lo cambia, también cambia en los viajes viejos.' : '' }, { k: 'telefono', label: 'Teléfono' },
+        { k: 'entrega_id', label: 'Se entrega en (lo normal)', tipo: 'select', vacio: 'Donde el cliente', opciones: opciones(d.entregas.filter(e => e.activo || e.id === c.entrega_id)) },
+        { k: 'materiales', label: 'Materiales que lleva', tipo: 'varios', ayuda: 'Le salen de primeros al chofer; los demás quedan abajo.', opciones: opciones(d.materiales.filter(m => m.activo || (c.materiales || []).includes(m.id))) },
+        { k: 'notas', label: 'Notas', tipo: 'textarea' },
+        { k: 'da_folio', label: 'Da boleta con folio (el chofer llena Boleta Cliente)', tipo: 'check', def: false },
+        { k: 'activo', label: 'Activo', tipo: 'check', def: true }] },
+    rutas: { txt: 'Rutas y km', uno: 'Ruta', nota: 'De dónde sale → a cuál cliente, con sus km y la tarifa sugerida. El chofer no ve la tarifa.',
+      items: () => d.rutas.map(r => ({ x: r, t: `${r.origen} → ${r.cliente}`, s: `${num(r.km)} km · tarifa ${colones(r.tarifa)}` })),
+      guardar: 'ruta_guardar', campos: () => [
+        { k: 'origen', label: 'Sale de', req: true, ph: 'Ej.: Cartago', medio: true },
+        { k: 'cliente_id', label: 'Cliente', tipo: 'select', opciones: opciones(d.clientes), req: true, medio: true },
+        { k: 'km', label: 'Km del viaje', tipo: 'number', req: true, medio: true },
+        { k: 'tarifa', label: 'Tarifa por viaje ₡', tipo: 'number', medio: true },
+        { k: 'activo', label: 'Activa', tipo: 'check', def: true }] },
+    materiales: { txt: 'Materiales', uno: 'Material', nota: 'Cuáles lleva cada cliente se marca en Clientes.',
+      items: () => d.materiales.map(m => ({ x: m, t: m.nombre })),
+      guardar: 'material_guardar', campos: () => [
+        { k: 'nombre', label: 'Material', req: true },
+        { k: 'activo', label: 'Activo', tipo: 'check', def: true }] },
+    entregas: { txt: 'Lugares de entrega', uno: 'Lugar', nota: 'Para cuando se entrega en un lugar con otro nombre que el del cliente.',
+      items: () => d.entregas.map(e => ({ x: e, t: e.nombre })),
+      guardar: 'entrega_guardar', campos: () => [{ k: 'nombre', label: 'Lugar de entrega', req: true }, { k: 'activo', label: 'Activo', tipo: 'check', def: true }] },
   };
-  const cliente = async (c = {}) => {
-    if (await formulario(c.id ? 'Editar cliente' : 'Nuevo cliente', [
-      { k: 'nombre', label: 'Nombre', req: true }, { k: 'telefono', label: 'Teléfono' }, { k: 'notas', label: 'Notas', tipo: 'textarea' },
-      { k: 'activo', label: 'Activo', tipo: 'check', def: true },
-    ], c, { alGuardar: async x => { await api('cliente_guardar', { ...x, id: c.id }); olvidar(); toast('Cliente guardado'); } })) recargar();
+  d.entregas ||= [];
+  let busca = '';
+  const editar = async (L, x = {}) => {
+    const r = await formulario(`${x.id ? 'Editar' : 'Agregar'} ${L.uno.toLowerCase()}`, L.campos(x), x, {
+      alGuardar: async datos => { await api(L.guardar, { ...datos, id: x.id }); olvidar(); toast('Guardado'); },
+    });
+    if (!r) return;
+    d = await datosAdmin(true); d.entregas ||= []; lista();
   };
-  const material = async (m = {}) => {
-    if (await formulario(m.id ? 'Editar material' : 'Nuevo material', [
-      { k: 'nombre', label: 'Material', req: true }, { k: 'activo', label: 'Activo', tipo: 'check', def: true },
-    ], m, { alGuardar: async x => { await api('material_guardar', { ...x, id: m.id }); olvidar(); toast('Material guardado'); } })) recargar();
-  };
-  el.querySelector('#n-ruta').onclick = () => ruta();
-  el.querySelector('#n-cli').onclick = () => cliente();
-  el.querySelector('#n-mat').onclick = () => material();
-  el.querySelectorAll('[data-ruta]').forEach(x => x.onclick = () => ruta(d.rutas[+x.dataset.ruta]));
-  el.querySelectorAll('[data-cli]').forEach(x => x.onclick = () => cliente(d.clientes[+x.dataset.cli]));
-  el.querySelectorAll('[data-mat]').forEach(x => x.onclick = () => material(d.materiales[+x.dataset.mat]));
+  function lista() {
+    const L = LISTAS[pestana], items = L.items().filter(i => coincide(i.t, busca));
+    const caja = el.querySelector('#items');
+    caja.innerHTML = items.map((i, n) => `<div class="item click" data-n="${n}" style="${i.x.activo ? '' : 'opacity:.55'}"><div><div class="t">${esc(i.t)}</div>
+      ${i.s ? `<div class="s">${esc(i.s)}</div>` : ''}${i.alerta ? `<div class="amarillo chico">${esc(i.alerta)}</div>` : ''}</div><div>${i.x.activo ? i.marca || '' : inactivo}</div></div>`).join('')
+      || `<div class="tarjeta"><div class="vacio">${busca ? `No aparece “${esc(busca)}”.` : 'Todavía no hay nada aquí.'}</div></div>`;
+    caja.querySelectorAll('[data-n]').forEach(e => { e.onclick = () => editar(L, items[+e.dataset.n].x); });
+  }
+  function pintar() {
+    const L = LISTAS[pestana];
+    el.innerHTML = `<div style="max-width:760px"><a href="#/mas" class="suave" style="text-decoration:none">‹ Más</a>
+      <div class="encabezado" style="margin-top:6px"><h1>Listas de las boletas</h1><button class="btn primario chico" id="nuevo">+ ${L.uno}</button></div>
+      <div class="segmento pestanas">${Object.entries(LISTAS).map(([k, x]) => `<button data-p="${k}" class="${k === pestana ? 'activo' : ''}">${x.txt}</button>`).join('')}</div>
+      <div class="buscador"><span>🔍</span><input type="text" id="busca" autocomplete="off" aria-label="Buscar" placeholder="Buscar…" value="${esc(busca)}"></div>
+      <p class="suave chico">${L.nota} Nada se borra: se desactiva y los viajes viejos quedan igual.</p><div id="items"></div></div>`;
+    el.querySelector('#nuevo').onclick = () => editar(L);
+    el.querySelector('#busca').oninput = e => { busca = e.target.value.trim(); lista(); };
+    el.querySelectorAll('[data-p]').forEach(b => { b.onclick = () => { pestana = b.dataset.p; busca = ''; pintar(); }; });
+    lista();
+  }
+  pintar();
 }
 
 // ===== Diésel (administrador) =====

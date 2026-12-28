@@ -137,7 +137,7 @@ export function confirmar(msg, { si = 'Sí', no = 'Cancelar', peligro = false } 
 }
 
 // Formulario genérico en un diálogo.
-// campos: [{k, label, tipo:'text'|'number'|'date'|'select'|'check'|'textarea'|'password', opciones:[[valor,texto]], req, ayuda}]
+// campos: [{k, label, tipo:'text'|'number'|'date'|'select'|'check'|'varios'|'textarea'|'password', opciones:[[valor,texto]], req, ayuda}]
 export function formulario(titulo, campos, valores = {}, { guardar = 'Guardar', extra = '', borrar = null, alGuardar } = {}) {
   return new Promise(res => {
     let resultado = null;
@@ -150,6 +150,9 @@ export function formulario(titulo, campos, valores = {}, { guardar = 'Guardar', 
           ${c.opciones.map(([val, txt]) => `<option value="${esc(val)}" ${String(val) === String(v) ? 'selected' : ''}>${esc(txt)}</option>`).join('')}</select>`;
       } else if (c.tipo === 'check') {
         return `<label class="check"><input type="checkbox" id="${id}" name="${c.k}" ${v === true || v === undefined && c.def ? 'checked' : ''}> ${esc(c.label)}</label>`;
+      } else if (c.tipo === 'varios') { // varias casillas; devuelve la lista de valores marcados
+        const van = (v || []).map(String);
+        return `<div class="campo"><span>${esc(c.label)}</span><div class="varios">${c.opciones.map(([val, txt]) => `<label class="check"><input type="checkbox" name="${c.k}" value="${esc(val)}" ${van.includes(String(val)) ? 'checked' : ''}> ${esc(txt)}</label>`).join('')}</div>${c.ayuda ? `<small>${esc(c.ayuda)}</small>` : ''}</div>`;
       } else if (c.tipo === 'textarea') {
         ctrl = `<textarea id="${id}" name="${c.k}" rows="2">${esc(v)}</textarea>`;
       } else {
@@ -172,7 +175,8 @@ export function formulario(titulo, campos, valores = {}, { guardar = 'Guardar', 
       const datos = {};
       for (const c of campos) {
         const el = form.elements[c.k];
-        if (c.tipo === 'check') datos[c.k] = el.checked;
+        if (c.tipo === 'varios') datos[c.k] = [...form.querySelectorAll(`[name="${c.k}"]:checked`)].map(x => x.value);
+        else if (c.tipo === 'check') datos[c.k] = el.checked;
         else {
           let v = el.value.trim();
           if (c.tipo === 'number' && v) {
