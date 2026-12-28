@@ -1,13 +1,14 @@
 // Más: usuarios y choferes, clientes/rutas/materiales, diésel, gastos, contraseña, instalar y salir.
 import { api, sesion } from './api.js';
-import { esc, colones, num, fechaCorta, badge, toast, formulario, confirmar, hoy, opciones, traerFoto, verFoto, db } from './util.js';
+import { esc, colones, num, fechaCorta, badge, toast, formulario, confirmar, hoy, opciones, traerFoto, verFoto, db, maneja } from './util.js';
 import { datosAdmin, olvidar } from './datos.js';
 import { VERSION } from './config.js';
 import { filtroInicial } from './filtros.js';
 import { coincide } from './buscar.js';
+import { avisoLicencias, estadoLicencia, textoLicencia } from './ui_mantener.js';
 
 export async function render(el) {
-  const admin = sesion.perfil.rol === 'admin';
+  const admin = sesion.admin;
   const p = sesion.perfil;
   el.innerHTML = `<div class="${admin ? '' : 'chofer-max'}" style="max-width:640px">
     <h1>Más</h1>
@@ -19,53 +20,79 @@ export async function render(el) {
       <a href="#/diesel" class="solo-cel"><span class="ico">⛽</span>Diésel</a>
       <a href="#/usuarios"><span class="ico">👥</span>Choferes y usuarios</a>
       <a href="#/clientes"><span class="ico">🏗️</span>Listas de las boletas (clientes, rutas, materiales)</a>
-      <a href="#/gastos"><span class="ico">🧾</span>Otros gastos (salarios, peajes, seguros…)</a>` : ''}
+      <a href="#/tarifas"><span class="ico">🛣️</span>Km y tarifas</a>
+      <a href="#/gastos"><span class="ico">🧾</span>Otros gastos (salarios, peajes, seguros…)</a>${p.principal ? `
+      <a href="#/historial"><span class="ico">🕘</span>Historial de cambios</a>` : ''}` : ''}
+      ${admin ? '<a href="#/seguridad"><span class="ico">🔒</span>Seguridad (cierre automático)</a>' : ''}
       <a href="#/clave"><span class="ico">🔑</span>Cambiar mi contraseña</a>
       <a href="#/instalar"><span class="ico">📲</span>Instalar en el teléfono</a>
       <a href="#" id="salir"><span class="ico">🚪</span>Salir</a>
     </nav>
+    ${admin ? '' : '<p class="suave chico" style="margin-top:16px">Si va a limpiar el navegador, envíe primero lo que tenga a medias. Lo que ya envió no se pierde.</p>'}
     <p class="suave chico" style="text-align:center;margin-top:20px">Transportes San Miguel · versión ${VERSION}</p></div>`;
   el.querySelector('#salir').onclick = async e => {
     e.preventDefault();
     if (!await confirmar('¿Salir de la app en este teléfono?', { si: 'Salir' })) return;
     try { await api('salir'); } catch {}
-    sesion.borrar(); olvidar(); db.del('borrador_viaje');
+    sesion.borrar(); olvidar();
     location.hash = '#/'; location.reload();
   };
 }
 
 // ===== Usuarios / choferes =====
+const TIPOS_LICENCIA = ['B1', 'B2', 'B3', 'B4', 'D', 'E1', 'E2', 'Otra'];
 export async function usuarios(el) {
   const d = await datosAdmin(true);
+  // Primero las licencias vencidas, luego las que están por vencer
+  const orden = u => !u.activo ? 3 : ({ vencida: 0, pronto: 1 }[estadoLicencia(u)] ?? 2);
+  const gente = d.usuarios.map((u, i) => [u, i]).sort((a, b) => orden(a[0]) - orden(b[0]) || a[1] - b[1]).map(x => x[0]);
+  const yo = sesion.perfil;
   el.innerHTML = `<a href="#/mas" class="suave" style="text-decoration:none">‹ Más</a>
     <div class="encabezado" style="margin-top:6px"><h1>Choferes y usuarios</h1><button class="btn primario chico" id="nuevo">+ Usuario</button></div>
     <p class="suave chico">Cada persona entra con su usuario y contraseña. Al crear a alguien o cambiarle la contraseña, la app le pedirá cambiarla al entrar.</p>
-    ${d.usuarios.map((u, i) => `<div class="item click" data-i="${i}" style="${u.activo ? '' : 'opacity:.55'}"><div>
+    ${avisoLicencias(d.usuarios)}
+    <div class="buscador"><span>🔍</span><input type="text" id="busca" autocomplete="off" aria-label="Buscar" placeholder="Buscar…"></div>
+    ${gente.map((u, i) => `<div class="item click" data-i="${i}" style="${u.activo ? '' : 'opacity:.55'}"><div>
       <div class="t">${esc(u.nombre)} <span class="suave chico">· ${esc(u.usuario)}</span></div>
-      <div class="s">${u.rol === 'admin' ? 'Administrador' : 'Chofer'}${u.camion ? ' · ' + esc(u.camion) : ''}${u.telefono ? ' · ' + esc(u.telefono) : ''}${u.licencia_vence ? ` · licencia vence ${fechaCorta(u.licencia_vence)}` : ''}</div>
-      ${u.licencia_vence && u.licencia_vence < hoy() ? '<div class="rojo chico">⚠ Licencia vencida</div>' : ''}</div>
+      <div class="s">${u.rol === 'admin' ? (u.tambien_chofer ? 'Administrador y chofer' : 'Administrador') : 'Chofer'}${u.camion ? ' · ' + esc(u.camion) : ''}${maneja(u) && !u.camion ? ' · sin camión' : ''}${u.telefono ? ' · ' + esc(u.telefono) : ''}</div>
+      ${textoLicencia(u)}</div>
       <div>${u.activo ? '' : '<span class="badge b-pagado">Inactivo</span>'}${u.debe_cambiar ? ' <span class="badge b-por_revisar">Clave temporal</span>' : ''}</div></div>`).join('')}`;
   const editar = async u => {
     const r = await formulario(u.id ? 'Editar usuario' : 'Nuevo usuario', [
       { k: 'nombre', label: 'Nombre completo', req: true },
       { k: 'usuario', label: 'Usuario para entrar', req: true, medio: true, ayuda: 'Sin espacios ni tildes. Ej.: luis.mora' },
-      { k: 'rol', label: 'Rol', tipo: 'select', vacio: false, opciones: [['chofer', 'Chofer'], ['admin', 'Administrador']], medio: true },
       { k: 'camion_id', label: 'Camión asignado', tipo: 'select', vacio: 'Ninguno (escoge al enviar)', opciones: opciones(d.camiones.filter(c => c.activo || c.id === u.camion_id)), medio: true },
       { k: 'telefono', label: 'Teléfono', medio: true },
       { k: 'cedula', label: 'Cédula', medio: true },
-      { k: 'licencia_vence', label: 'Licencia vence', tipo: 'date', medio: true },
+      { tipo: 'titulo', label: '¿Qué puede hacer?' },
+      { k: 'es_admin', label: 'Administrador', tipo: 'check', def: false },
+      { k: 'es_chofer', label: 'Chofer (sube viajes y diésel)', tipo: 'check', def: false },
+      { tipo: 'titulo', label: 'Licencia' },
+      { k: 'licencia_tipo', label: 'Tipo', tipo: 'select', opciones: TIPOS_LICENCIA.map(t => [t, t]), medio: true },
+      { k: 'licencia_vence', label: 'Vence', tipo: 'date', medio: true },
+      { tipo: 'titulo', label: 'Entrada a la app' },
       { k: 'clave', label: u.id ? 'Contraseña nueva (solo si la olvidó)' : 'Contraseña inicial', tipo: 'password', req: !u.id, ayuda: 'Mínimo 4 caracteres. Se le pedirá cambiarla al entrar.' },
       { k: 'activo', label: 'Activo (puede entrar)', tipo: 'check', def: true },
-    ], u, {
-      alGuardar: async datos => {
+      ...(yo.principal && u.id !== yo.id ? [{ k: 'principal', label: 'Ve el historial de cambios (solo administradores)', tipo: 'check', def: false }] : []),
+    ], { ...u, es_admin: u.rol === 'admin', es_chofer: maneja(u) }, {
+      alGuardar: async ({ es_admin, es_chofer, ...datos }) => {
+        if (!es_admin && !es_chofer) throw new Error('Marque si es administrador, chofer o los dos.');
+        datos.rol = es_admin ? 'admin' : 'chofer'; datos.tambien_chofer = es_admin && es_chofer;
         if (!u.id) datos.usuario = (datos.usuario || '').toLowerCase();
         await api('usuario_guardar', { ...datos, id: u.id }); olvidar(); toast('Usuario guardado');
       },
     });
-    if (r) usuarios(el);
+    if (!r) return;
+    if (u.id === yo.id) { // se cambió a sí mismo: que el menú quede al día
+      sesion.perfilNuevo((await api('yo')).perfil); location.reload(); return;
+    }
+    usuarios(el);
   };
   el.querySelector('#nuevo').onclick = () => editar({ rol: 'chofer', activo: true });
-  el.querySelectorAll('[data-i]').forEach(x => x.onclick = () => editar(d.usuarios[+x.dataset.i]));
+  el.querySelectorAll('[data-i]').forEach(x => x.onclick = () => editar(gente[+x.dataset.i]));
+  el.querySelector('#busca').oninput = e => el.querySelectorAll('[data-i]').forEach(x => {
+    const u = gente[+x.dataset.i]; x.classList.toggle('oculto', !coincide([u.nombre, u.usuario, u.camion].filter(Boolean).join(' '), e.target.value.trim()));
+  });
 }
 
 // ===== Listas de las boletas: clientes, rutas, materiales y lugares de entrega =====
@@ -152,7 +179,7 @@ export async function diesel(el) {
       <div class="s">${fechaCorta(x.fecha)} · ${esc(x.chofer || '')}${x.odometro ? ' · ' + num(x.odometro) + ' km' : ''}${x.estacion ? ' · ' + esc(x.estacion) : ''}</div></div>${badge(x.estado)}</div>`).join('')}`;
   const cambio = () => { f.desde = el.querySelector('#desde').value; f.hasta = el.querySelector('#hasta').value; f.camion_id = el.querySelector('#cam').value || null; db.set('filtro_diesel', f); diesel(el); };
   ['#desde', '#hasta', '#cam'].forEach(s => el.querySelector(s).onchange = cambio);
-  const choferes = d.usuarios.filter(u => u.rol === 'chofer');
+  const choferes = d.usuarios.filter(maneja);
   el.querySelector('#nuevo').onclick = async () => {
     if (await formulario('Registrar carga de diésel', [
       { k: 'camion_id', label: 'Camión', tipo: 'select', opciones: opciones(d.camiones), req: true, medio: true },
@@ -169,6 +196,7 @@ export async function diesel(el) {
     const x = r.diesel[+it.dataset.i];
     const prom = formulario('Carga de diésel', [
       { k: 'camion_id', label: 'Camión', tipo: 'select', opciones: opciones(d.camiones), req: true, medio: true },
+      { k: 'chofer_id', label: 'Chofer', tipo: 'select', opciones: opciones(d.usuarios.filter(u => maneja(u) || u.id === x.chofer_id)), medio: true },
       { k: 'fecha', label: 'Fecha', tipo: 'date', req: true, medio: true },
       { k: 'litros', label: 'Litros', tipo: 'number', req: true, medio: true },
       { k: 'monto', label: 'Monto ₡', tipo: 'number', req: true, medio: true },

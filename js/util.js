@@ -7,6 +7,20 @@ export const db = {
   del(k) { localStorage.removeItem(PREFIJO + k); },
 };
 
+// Lo que está a medias (viaje, corrección, diésel) se guarda por persona: en un teléfono compartido nadie ve lo de otro.
+export const borrador = {
+  clave: que => `borrador_${que}.${db.get('sesion')?.perfil?.id ?? 0}`,
+  leer(que) { return db.get(this.clave(que)); },
+  guardar(que, datos) {
+    try { db.set(this.clave(que), datos); }
+    catch { // teléfono sin espacio: se sigue, pero avisado
+      if (!this.avisado) { this.avisado = true; toast('El teléfono no tiene espacio para guardar lo que lleva a medias. Envíelo antes de cerrar la app.', 'error'); }
+    }
+  },
+  borrar(que) { db.del(this.clave(que)); },
+  hayDe(id) { return ['viaje', 'corregir', 'diesel'].some(q => db.get(`borrador_${q}.${id}`)); },
+};
+
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
@@ -46,6 +60,7 @@ export function avisoDiesel(litros, precio, monto) {
   const da = litros * precio;
   return Math.abs(da - monto) <= Math.max(100, monto * 0.01) ? '' : `${num(litros, 2)} litros × ₡${num(precio, 2)} da ${colones(da)}, pero el monto dice ${colones(monto)}.`;
 }
+export const maneja = u => u.rol === 'chofer' || !!u.tambien_chofer; // choferes y dueños que también manejan
 export const soloNumeros = t => String(t || '').replace(/\D/g, '');
 export function colones(v) {
   if (v === null || v === undefined || isNaN(v)) return '—';
@@ -145,6 +160,7 @@ export function formulario(titulo, campos, valores = {}, { guardar = 'Guardar', 
       const v = valores[c.k] ?? c.def ?? '';
       const id = 'f_' + c.k;
       let ctrl;
+      if (c.tipo === 'titulo') return `<div class="grupo titulo">${esc(c.label)}</div>`;
       if (c.tipo === 'select') {
         ctrl = `<select id="${id}" name="${c.k}">${c.vacio !== false ? `<option value="">${esc(c.vacio || '—')}</option>` : ''}
           ${c.opciones.map(([val, txt]) => `<option value="${esc(val)}" ${String(val) === String(v) ? 'selected' : ''}>${esc(txt)}</option>`).join('')}</select>`;
@@ -174,6 +190,7 @@ export function formulario(titulo, campos, valores = {}, { guardar = 'Guardar', 
       e.preventDefault();
       const datos = {};
       for (const c of campos) {
+        if (c.tipo === 'titulo') continue;
         const el = form.elements[c.k];
         if (c.tipo === 'varios') datos[c.k] = [...form.querySelectorAll(`[name="${c.k}"]:checked`)].map(x => x.value);
         else if (c.tipo === 'check') datos[c.k] = el.checked;

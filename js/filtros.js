@@ -1,5 +1,5 @@
 // Barra de filtros compartida (tablero y viajes): fechas, camión, chofer, cliente, material, ruta y pago.
-import { esc, db, hoy, inicioMes, finMes, sumarMeses, toast, formulario } from './util.js';
+import { esc, db, maneja, hoy, inicioMes, finMes, sumarMeses, toast, formulario } from './util.js';
 
 export function filtroInicial(clave) {
   const f = db.get(clave);
@@ -13,7 +13,7 @@ const ETQ_PAGO = { '': 'Pago: todos', por_cobrar: 'Por cobrar', aprobado: 'Aprob
 export function barraFiltros(cont, f, d, alCambiar, { clave, estados = false } = {}) {
   const sel = (k, txt, lista, nom = x => x.nombre) =>
     `<select data-k="${k}"><option value="">${esc(txt)}</option>${lista.map(x => `<option value="${x.id}" ${String(f[k] ?? '') === String(x.id) ? 'selected' : ''}>${esc(nom(x))}</option>`).join('')}</select>`;
-  const choferes = d.usuarios.filter(u => u.rol === 'chofer');
+  const choferes = d.usuarios.filter(maneja);
   const guardados = db.get('filtros_guardados_' + clave) || [];
   const abiertos = ['camion_id', 'chofer_id', 'cliente_id', 'material_id', 'ruta_id', 'pago', 'estado'].some(k => f[k]);
   cont.innerHTML = `<div class="filtros">

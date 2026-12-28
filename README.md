@@ -6,8 +6,8 @@ Diseño B «Modo patio» (oscuro, botones grandes).
 - **App:** JavaScript con módulos ES, sin compilar. Se publica tal cual (GitHub Pages).
 - **Servidor:** Supabase (proyecto `transportes-san-miguel`). Todas las tablas tienen RLS y ninguna política:
   la app solo llama `login`, `buscar_usuarios` y `api(p_token, p)`, que revisan la sesión y el rol.
-- **SQL:** carpeta `sql/` en orden (01 tablas, 02 funciones, 03 datos iniciales, 04 boletas y tickets, 05 listas y buscador; el último trae la función `api` completa).
-- **Roles:** administrador (todo) y chofer (sube viajes y diésel; solo ve su camión y sus viajes, sin precios).
+- **SQL:** carpeta `sql/` en orden (01 tablas, 02 funciones, 03 datos iniciales, 04 boletas y tickets, 05 listas y buscador, 06 ingreso seguro, 07 mantenimientos). La función `api` completa está en el más nuevo que la traiga (07); el 06 solo le cambia unas partes.
+- **Roles:** administrador (todo) y chofer (sube viajes y diésel; solo ve su camión y sus viajes, sin precios). Un administrador con `tambien_chofer` cambia de modo con un botón; en modo chofer la base lo trata como chofer (`modo` en cada llamada).
 - **Primer ingreso:** usuario `admin`, contraseña temporal `12345` (la app obliga a cambiarla).
 
 ## Lector de fotos (gratis, dentro del teléfono)

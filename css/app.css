@@ -276,6 +276,11 @@ table.tabla { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .menu-mas a .ico { font-size: 1.3rem; width: 28px; text-align: center; }
 
 .aviso-banda { background: #2b220c; border: 1px solid var(--amarillo); color: var(--amarillo); padding: 10px 14px; border-radius: 12px; margin-bottom: 12px; font-weight: 600; }
+.aviso-banda.bien { background: #10261a; border-color: var(--verde); color: var(--verde); }
+.minutos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+.minutos button { background: var(--panel2); border: 1px solid var(--borde); border-radius: 12px; padding: 12px 0; cursor: pointer; color: var(--suave); }
+.minutos button b { display: block; font-size: 1.3rem; color: var(--texto); }
+.minutos button.activo, .minutos button.activo b { background: var(--acento); border-color: var(--acento); color: #111; }
 .banda-version { position: fixed; top: calc(var(--seguro-arriba) + 8px); left: 50%; transform: translateX(-50%); z-index: 150; background: var(--acento); color: #111; padding: 10px 16px; border-radius: 12px; font-weight: 800; display: flex; gap: 10px; align-items: center; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
 .banda-version button { background: #111; color: #fff; border: 0; border-radius: 8px; padding: 6px 10px; font-weight: 700; cursor: pointer; }
 
@@ -341,3 +346,19 @@ table.tabla { width: 100%; border-collapse: collapse; font-size: .92rem; }
 }
 #peso { margin-top: -6px; }
 .varios { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; max-height: 210px; overflow: auto; background: #0f1318; border: 1px solid var(--borde); border-radius: 11px; padding: 6px 12px; } .varios .check { grid-column: auto; }
+
+/* ===== Mantenimientos del administrador ===== */
+.grupo.titulo { grid-column: span 2; margin: 6px 0 -4px; }
+.lista-choferes { max-height: 38dvh; overflow: auto; }
+.item[aria-pressed] { background: var(--panel2); width: 100%; text-align: left; color: var(--texto); min-height: 54px; padding: 10px 14px; }
+.item[aria-pressed] .t, .item[aria-pressed] .s { display: block; }
+.tarifa { display: grid; grid-template-columns: 1fr 88px 116px; gap: 8px; align-items: center; margin-bottom: 8px; }
+.tarifa input { padding: 10px; text-align: right; } .tarifa input.sin { border-color: var(--amarillo); } .tarifa input.sin::placeholder { color: var(--amarillo); opacity: 1; }
+.tarifa input.cambio { border-color: var(--acento); }
+.guardar-abajo { position: sticky; bottom: calc(var(--barra) + var(--seguro-abajo) + 8px); margin-top: 14px; }
+@media (min-width: 900px) { .guardar-abajo { bottom: 10px; } }
+.cambio-dato { overflow-wrap: anywhere; } .cambio-dato s { color: var(--suave); }
+.rejilla > .tarjeta { margin-top: 0; }
+
+.cambiar-modo { border-color: var(--acento); color: var(--acento); margin-left: auto; white-space: nowrap; }
+@media (min-width: 900px) { .cambiar-modo { margin-left: 0; } }
