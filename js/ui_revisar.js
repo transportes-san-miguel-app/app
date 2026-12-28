@@ -22,7 +22,8 @@ export async function render(el) {
     if (!x.foto_id) a.push('Sin foto: el chofer lo llenó a mano.');
     if (x.placa_ticket && placa && x.placa_ticket !== placa) a.push(`La placa del ticket es ${x.placa_ticket} y la del camión es ${placa}.`);
     if (x.fecha_ticket && x.fecha_ticket !== x.fecha) a.push(`El ticket dice ${fechaCorta(x.fecha_ticket)} y el viaje quedó con fecha ${fechaCorta(x.fecha)}.`);
-    const faltan = [['folio', 'folio'], ['toneladas', 'peso'], ['guia', 'No. de boleta'], ['num_viaje', 'No. de viaje'], ['hora', 'hora']].filter(([k]) => x[k] === null || x[k] === undefined || x[k] === '').map(y => y[1]);
+    const daFolio = d.clientes.find(c => String(c.id) === String(x.cliente_id))?.da_folio;
+    const faltan = [...(daFolio ? [['folio', 'folio'], ['toneladas', 'peso']] : []), ['guia', 'No. de boleta'], ['num_viaje', 'No. de viaje'], ['hora', 'hora']].filter(([k]) => x[k] === null || x[k] === undefined || x[k] === '').map(y => y[1]);
     if (faltan.length) a.push('Falta: ' + faltan.join(', ') + '.');
     return a;
   }
@@ -69,6 +70,7 @@ export async function render(el) {
             ${campo('Chofer', sel('chofer_id', opciones(choferes), x.chofer_id))}
             ${campo('Cliente y ruta', sel('ruta_id', d.rutas.map(r2 => [r2.id, `${r2.origen} → ${r2.cliente} · ${num(r2.km)} km`]), x.ruta_id))}
             ${campo('Material', sel('material_id', opciones(d.materiales), x.material_id))}
+            ${campo('Se entrega en', sel('entrega_id', opciones((d.entregas || []).filter(e => e.activo || e.id === x.entrega_id)), x.entrega_id, 'Donde el cliente'))}
             ${campo('Km', inp('km', x.km))}
           </div></details>
         ${campo('Nota para el chofer (si se devuelve)', `<textarea data-k="nota" rows="2" placeholder="Ej.: la foto salió borrosa">${esc(x.nota || '')}</textarea>`, false)}`;
@@ -147,7 +149,7 @@ export async function render(el) {
       if (x.tipo === 'viaje') {
         await api('viaje_guardar', {
           id: x.id, fecha: x.fecha, camion_id: x.camion_id, chofer_id: x.chofer_id, ruta_id: x.ruta_id, cliente_id: x.cliente_id,
-          material_id: x.material_id, guia: x.guia, km: leerNumero(x.km), toneladas: aToneladas(x.toneladas), folio: x.folio, num_viaje: x.num_viaje, hora, tarifa: leerNumero(x.tarifa),
+          material_id: x.material_id, guia: x.guia, km: leerNumero(x.km), toneladas: aToneladas(x.toneladas), folio: x.folio, num_viaje: x.num_viaje, hora, entrega_id: x.entrega_id || null, tarifa: leerNumero(x.tarifa),
           nota: aprobar ? null : x.nota, estado: aprobar ? 'aprobado' : 'devuelto',
         });
       } else {
